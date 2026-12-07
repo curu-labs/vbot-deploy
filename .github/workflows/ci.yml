@@ -1,0 +1,30 @@
+name: Validate Deployment Manifests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate Docker Compose & Kubernetes YAML
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Docker Compose schema
+        run: docker compose --env-file compose/.env.example -f compose/docker-compose.yml config --quiet
+      - name: Validate Kubernetes manifest invariants
+        run: |
+          python3 -c '
+          import sys, yaml
+          with open("k8s/vbot-stack.yaml", "r", encoding="utf-8") as f:
+              docs = [d for d in yaml.safe_load_all(f) if d]
+          kinds = {d.get("kind") for d in docs}
+          for req in ("Namespace", "NetworkPolicy", "Deployment", "Service"):
+              assert req in kinds, f"Missing Kubernetes resource kind: {req}"
+          print(f"Validated {len(docs)} Kubernetes resources.")
+          '
