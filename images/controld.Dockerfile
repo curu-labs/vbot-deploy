@@ -14,6 +14,7 @@ WORKDIR /repo
 COPY --from=source /src/package.json /src/pnpm-lock.yaml /src/pnpm-workspace.yaml /src/tsconfig.webview.base.json ./
 COPY --from=source /src/scripts ./scripts
 COPY --from=source /src/packages ./packages
+COPY --from=source /src/crates ./crates
 COPY --from=source /src/apps/desktop-web ./apps/desktop-web
 RUN pnpm install --frozen-lockfile && pnpm build
 
