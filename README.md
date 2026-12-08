@@ -6,7 +6,7 @@
 **[VBot App](https://github.com/curu-labs/vbot-app) / [VBot Control Plane](https://github.com/curu-labs/vbot-controld)（7×24 轻办公云电脑与团队协同控制面）、[VCoder Cloud](https://github.com/curu-labs/vcoder-cloud)（依托既有 K8s Coder 常驻工作区的云端自主编程引擎）与 [VBot Hub](https://github.com/curu-labs/vbot-hub)（声明式岗位/技能/MCP 目录）的容器镜像构建、Coder Terraform 自启动脚本、Docker Compose 自托管编排与 Kubernetes 集群部署清单。**
 
 > **双层工作区与纯化控制面架构**：
-> - **纯 Go 办公控制面（`vbot-controld`）+ 持久轻办公云电脑（Office VM）**：`bot-controld` 已与桌面客户端（`vbot-app`）完全解耦，镜像内置 [`vbot-hub/mcp`](https://github.com/curu-labs/vbot-hub/tree/main/mcp) 声明式连接目录；每位用户独占轻量持久化 `/workspace` 云电脑（含 `vcoder-runner`、`vm-browserd`、Python 与办公文档工具；K8s 模式下使用 `5Gi` 独立 PVC，空闲 30 分钟仅回收计算 Pod 而保留办公文件与浏览器登录态）。
+> - **纯 Go 办公控制面（`vbot-controld`）+ 持久轻办公云电脑（Office VM）**：`bot-controld` 已与桌面客户端（`vbot-app`）及声明式资产仓（`vbot-hub`）完全解耦，镜像零打包业务模板，运行时通过外部卷 / `git-sync` 动态热同步 [`vbot-hub`](https://github.com/curu-labs/vbot-hub)（`bots/`、`skills/`、`mcp/`）；每位用户独占轻量持久化 `/workspace` 云电脑（含 `vcoder-runner`、`vm-browserd`、Python 与办公文档工具；K8s 模式下使用 `5Gi` 独立 PVC，空闲 30 分钟仅回收计算 Pod 而保留办公文件与浏览器登录态）。
 > - **K8s Coder 常驻研发工作区 + VCoder Cloud**：仓库级软件工程任务派发至 `vcoder-cloudd`，通过用户个人 Coder Token 按需唤醒既有 Coder Workspace，并在 `~/.vcoder/worktrees/<repo>-<task_id>` 隔离工作树内执行编码、测试与 PR 提审。
 
 ## 目录结构
@@ -15,7 +15,7 @@
 | :--- | :--- |
 | [`coder/`](coder/) | 嵌入既有 K8s Coder Workspace Terraform 模板的统一自启动模块 [`vcoder-runner.tf`](coder/vcoder-runner.tf)（`coder_script`，`run_on_start = true`） |
 | [`compose/`](compose/) | 单机自托管编排（PostgreSQL + Redis + `provisionerd` + `vcoder-cloudd` + `bot-controld`）及环境变量模板 [`.env.example`](compose/.env.example) |
-| [`images/`](images/) | 多阶段镜像构建文件：`controld.Dockerfile`（纯 Go 控制面 + `vbot-hub/mcp`）、`vcoder-cloudd.Dockerfile`、`provisionerd.Dockerfile` 与 `machine.Dockerfile` |
+| [`images/`](images/) | 多阶段镜像构建文件：`controld.Dockerfile`（纯 Go 无状态控制面，零内置模板）、`vcoder-cloudd.Dockerfile`、`provisionerd.Dockerfile` 与 `machine.Dockerfile` |
 | [`k8s/`](k8s/) | 多实例 Kubernetes 清单 [`vbot-stack.yaml`](k8s/vbot-stack.yaml)（含 Kata RuntimeClass、持久化办公 PVC RBAC、`vcoder-cloudd` + `agent-cored`、HPA 及阻断内网网段与元数据的 `NetworkPolicy`） |
 
 ## 1. 在既有 K8s Coder 模板中接入 `vcoder-runner` 自启动
@@ -36,12 +36,10 @@ module "vcoder_runner" {
 
 ```bash
 VBOT_CONTROLD_REF=main
-VBOT_HUB_REF=main
 VCODER_CLOUD_REF=main
 
 docker build \
   --build-arg VBOT_CONTROLD_REF=${VBOT_CONTROLD_REF} \
-  --build-arg VBOT_HUB_REF=${VBOT_HUB_REF} \
   -t ghcr.io/curu-labs/vbot-controld:latest \
   -f images/controld.Dockerfile images
 
@@ -71,6 +69,7 @@ cp .env.example .env
 # VCODER_JWT_SECRET、VCODER_MASTER_KEY 与 VCODER_SERVICE_TOKEN，并按需配置 VBOT_CODER_URL / OIDC
 
 mkdir -p /var/lib/vbot/machines
+git clone https://github.com/curu-labs/vbot-hub.git /var/lib/vbot/hub
 docker compose up -d
 ```
 

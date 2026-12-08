@@ -198,6 +198,31 @@ spec:
     spec:
       serviceAccountName: agent-cored
       containers:
+        - name: hub-git-sync
+          image: registry.k8s.io/git-sync/git-sync:v4.2.4
+          env:
+            - name: GITSYNC_REPO
+              value: "https://github.com/curu-labs/vbot-hub.git"
+            - name: GITSYNC_REF
+              value: "main"
+            - name: GITSYNC_ROOT
+              value: "/var/lib/vbot/hub"
+            - name: GITSYNC_LINK
+              value: "current"
+            - name: GITSYNC_PERIOD
+              value: "30s"
+            - name: GITSYNC_DEPTH
+              value: "1"
+          resources:
+            requests:
+              cpu: "25m"
+              memory: "64Mi"
+            limits:
+              cpu: "200m"
+              memory: "128Mi"
+          volumeMounts:
+            - name: vbot-hub-vol
+              mountPath: /var/lib/vbot/hub
         - name: agent-cored
           image: ghcr.io/curu-labs/vbot-controld:latest
           args:
@@ -206,7 +231,8 @@ spec:
             - "-sandbox-k8s-ns=vcoder-sandboxes"
             - "-sandbox-runtime-class=kata"
             - "-sandbox-ws-url=ws://agent-cored.vcoder-system.svc.cluster.local:8787/ws/runner"
-            - "-hub-mcp-dir=/usr/share/vbot/hub/mcp"
+            - "-hub-dir=/var/lib/vbot/hub/current"
+            - "-hub-sync-interval=30s"
           env:
             - name: POD_NAME
               valueFrom:
@@ -282,6 +308,13 @@ spec:
             limits:
               cpu: "2000m"
               memory: "2Gi"
+          volumeMounts:
+            - name: vbot-hub-vol
+              mountPath: /var/lib/vbot/hub
+              readOnly: true
+      volumes:
+        - name: vbot-hub-vol
+          emptyDir: {}
 ---
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
