@@ -1,23 +1,27 @@
-# Persistent Per-User Cloud Machine Image (`ghcr.io/curu-labs/vbot-runner`)
-# Includes `vcoder-runner`, `vm-browserd`, and on-demand Xvnc/xfwm4/noVNC/Chromium.
-ARG VBOT_REPO=https://github.com/curu-labs/vbot.git
-ARG VBOT_REF=main
+# Persistent Per-User Office Cloud Machine Image (`ghcr.io/curu-labs/vbot-runner`)
+# Compiles `vcoder-runner` from `curu-labs/vcoder-cloud` and `vm-browserd` from `curu-labs/vbot-controld`.
+ARG VCODER_CLOUD_REPO=https://github.com/curu-labs/vcoder-cloud.git
+ARG VCODER_CLOUD_REF=main
+ARG VBOT_CONTROLD_REPO=https://github.com/curu-labs/vbot-controld.git
+ARG VBOT_CONTROLD_REF=main
 
 FROM alpine/git:2.47.2 AS source
-ARG VBOT_REPO
-ARG VBOT_REF
-WORKDIR /src
-RUN git clone --depth 1 --branch "${VBOT_REF}" "${VBOT_REPO}" .
+ARG VCODER_CLOUD_REPO
+ARG VCODER_CLOUD_REF
+ARG VBOT_CONTROLD_REPO
+ARG VBOT_CONTROLD_REF
+RUN git clone --depth 1 --branch "${VCODER_CLOUD_REF}" "${VCODER_CLOUD_REPO}" /src/vcoder-cloud && \
+    git clone --depth 1 --branch "${VBOT_CONTROLD_REF}" "${VBOT_CONTROLD_REPO}" /src/controld
 
 FROM rust:1.93-bookworm AS runner-builder
-WORKDIR /src
-COPY --from=source /src/specs ./specs
-COPY --from=source /src/crates ./crates
+WORKDIR /src/vcoder-cloud
+COPY --from=source /src/vcoder-cloud/specs ./specs
+COPY --from=source /src/vcoder-cloud/crates ./crates
 RUN cargo build --release --locked --manifest-path crates/Cargo.toml -p vcoder-runner
 
 FROM golang:1.26-bookworm AS browserd-builder
-WORKDIR /src/cloud
-COPY --from=source /src/cloud ./
+WORKDIR /src/controld
+COPY --from=source /src/controld ./
 RUN CGO_ENABLED=0 go build -o /out/vm-browserd ./cmd/vm-browserd
 
 FROM debian:bookworm-slim
@@ -28,7 +32,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && useradd -m -u 1000 -s /bin/bash box \
     && mkdir -p /workspace && chown box:box /workspace
 
-COPY --from=runner-builder /src/crates/target/release/vcoder-runner /usr/local/bin/vcoder-runner
+COPY --from=runner-builder /src/vcoder-cloud/crates/target/release/vcoder-runner /usr/local/bin/vcoder-runner
 COPY --from=browserd-builder /out/vm-browserd /usr/local/bin/vm-browserd
 
 USER box

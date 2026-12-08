@@ -206,7 +206,7 @@ spec:
             - "-sandbox-k8s-ns=vcoder-sandboxes"
             - "-sandbox-runtime-class=kata"
             - "-sandbox-ws-url=ws://agent-cored.vcoder-system.svc.cluster.local:8787/ws/runner"
-            - "-web-dist=/usr/share/vbot/web"
+            - "-hub-mcp-dir=/usr/share/vbot/hub/mcp"
           env:
             - name: POD_NAME
               valueFrom:
