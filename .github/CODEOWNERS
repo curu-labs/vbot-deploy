@@ -1,0 +1,5 @@
+# Owners follow TEAM_OWNERSHIP.md §4. Where the runner is built or installed, the
+# agent-core version must match what 夏宇航 released.
+*                          @weank1984
+/images/machine.Dockerfile @weank1984 @xyh-123
+/coder/                    @weank1984 @xyh-123
