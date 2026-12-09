@@ -23,12 +23,12 @@ variable "vcoder_cloud_ws_url" {
 
 variable "vcoder_runner_version" {
   type        = string
-  default     = "v0.1.0"
+  default     = "v0.1.1"
   description = "agent-core release whose prebuilt `vcoder-runner` is downloaded (keep equal to the agent-core version in vcoder-cloud/go.mod). Set to \"\" to use a `vcoder-runner` preinstalled in the image instead."
 
   validation {
     condition     = var.vcoder_runner_version == "" || can(regex("^v[0-9]+\\.[0-9]+\\.[0-9]+$", var.vcoder_runner_version))
-    error_message = "vcoder_runner_version must be a release tag such as v0.1.0, or \"\"."
+    error_message = "vcoder_runner_version must be a release tag such as v0.1.1, or \"\"."
   }
 }
 
