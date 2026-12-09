@@ -20,23 +20,29 @@
 
 ## 1. 在既有 K8s Coder 模板中接入 `vcoder-runner` 自启动
 
-将 [`coder/vcoder-runner.tf`](coder/vcoder-runner.tf) 加入现有 Coder Kubernetes Workspace Terraform 模板（镜像预装 `/usr/local/bin/vcoder-runner`）：
+将 [`coder/vcoder-runner.tf`](coder/vcoder-runner.tf) 加入现有 Coder Kubernetes Workspace Terraform 模板：
 
 ```hcl
 module "vcoder_runner" {
-  source               = "./coder"
-  vcoder_agent_id      = coder_agent.main.id
-  vcoder_cloud_ws_url  = "ws://vcoder-cloudd.vcoder-system.svc.cluster.local:8788/ws/runner"
+  source                = "./coder"
+  vcoder_agent_id       = coder_agent.main.id
+  vcoder_cloud_ws_url   = "ws://vcoder-cloudd.vcoder-system.svc.cluster.local:8788/ws/runner"
+  vcoder_runner_version = "v0.1.0" # 与 vcoder-cloud/go.mod 中的 agent-core 版本一致
 }
 ```
+
+`vcoder-runner` 由 [`curu-labs/agent-core`](https://github.com/curu-labs/agent-core) 发布。脚本按 `vcoder_runner_version` 从 agent-core Releases 下载对应架构（`linux-amd64` / `linux-arm64`）的预编译二进制，校验其 `.sha256` 后安装到 `~/.vcoder/bin/<version>/`，不写入 `~/.vcoder` 以外的任何位置；校验失败即拒绝安装。离线集群可将 `vcoder_runner_download_base` 指向内网镜像，或设为 `vcoder_runner_version = ""` 改用镜像中预装的 `vcoder-runner`。
 
 开发者首次在 VBot 桌面工作台 **「外部连接 → K8s Coder」** 填入个人 Coder Token 并执行一次性的 `~/.vcoder/cloud-runner.env` 配对命令后，每次 Coder Workspace 启动或从休眠唤醒时均自动后台拉起 `vcoder-runner`。
 
 ## 2. 构建镜像（本地或私有镜像仓库）
 
+`vcoder-runner` 从 [`curu-labs/agent-core`](https://github.com/curu-labs/agent-core) 构建。`AGENT_CORE_REF` 必须与 `vbot-controld/go.mod` 中的 `github.com/curu-labs/agent-core` 版本一致，确保同一部署中的 Go 内核与 Rust 执行器来自同一发布。
+
 ```bash
 VBOT_CONTROLD_REF=main
 VCODER_CLOUD_REF=main
+AGENT_CORE_REF=v0.1.0
 
 docker build \
   --build-arg VBOT_CONTROLD_REF=${VBOT_CONTROLD_REF} \
@@ -54,7 +60,7 @@ docker build \
   -f images/provisionerd.Dockerfile images
 
 docker build \
-  --build-arg VCODER_CLOUD_REF=${VCODER_CLOUD_REF} \
+  --build-arg AGENT_CORE_REF=${AGENT_CORE_REF} \
   --build-arg VBOT_CONTROLD_REF=${VBOT_CONTROLD_REF} \
   -t ghcr.io/curu-labs/vbot-runner:latest \
   -f images/machine.Dockerfile images

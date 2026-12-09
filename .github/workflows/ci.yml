@@ -11,12 +11,21 @@ permissions:
 
 jobs:
   validate:
-    name: Validate Docker Compose & Kubernetes YAML
+    name: Validate Compose, Kubernetes & Terraform
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - name: Validate Docker Compose schema
         run: docker compose --env-file compose/.env.example -f compose/docker-compose.yml config --quiet
+      - uses: hashicorp/setup-terraform@v3
+      - name: Validate Coder runner Terraform module
+        run: |
+          terraform fmt -check -diff coder
+          mod=$(mktemp -d)
+          cp coder/*.tf "$mod/"
+          printf 'terraform {\n  required_providers {\n    coder = { source = "coder/coder" }\n  }\n}\n' > "$mod/providers.tf"
+          terraform -chdir="$mod" init -backend=false -input=false
+          terraform -chdir="$mod" validate
       - name: Validate Kubernetes manifest invariants
         run: |
           python3 -c '
