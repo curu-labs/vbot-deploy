@@ -27,7 +27,7 @@ module "vcoder_runner" {
   source                = "./coder"
   vcoder_agent_id       = coder_agent.main.id
   vcoder_cloud_ws_url   = "ws://vcoder-cloudd.vcoder-system.svc.cluster.local:8788/ws/runner"
-  vcoder_runner_version = "v0.1.1" # 与 vcoder-cloud/go.mod 中的 agent-core 版本一致
+  vcoder_runner_version = "v0.2.1" # 与 vcoder-cloud/go.mod 中的 agent-core 版本一致
 }
 ```
 
@@ -42,7 +42,7 @@ module "vcoder_runner" {
 ```bash
 VBOT_CONTROLD_REF=main
 VCODER_CLOUD_REF=main
-AGENT_CORE_REF=v0.1.1
+AGENT_CORE_REF=v0.2.1
 
 docker build \
   --build-arg VBOT_CONTROLD_REF=${VBOT_CONTROLD_REF} \

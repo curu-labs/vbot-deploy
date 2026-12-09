@@ -3,7 +3,7 @@
 # Keep AGENT_CORE_REF equal to the agent-core version pinned in vbot-controld/go.mod so the
 # Go brain and the Rust executor in one deployment always come from the same release.
 ARG AGENT_CORE_REPO=https://github.com/curu-labs/agent-core.git
-ARG AGENT_CORE_REF=v0.1.1
+ARG AGENT_CORE_REF=v0.2.1
 ARG VBOT_CONTROLD_REPO=https://github.com/curu-labs/vbot-controld.git
 ARG VBOT_CONTROLD_REF=main
 

@@ -23,7 +23,7 @@ variable "vcoder_cloud_ws_url" {
 
 variable "vcoder_runner_version" {
   type        = string
-  default     = "v0.1.1"
+  default     = "v0.2.1"
   description = "agent-core release whose prebuilt `vcoder-runner` is downloaded (keep equal to the agent-core version in vcoder-cloud/go.mod). Set to \"\" to use a `vcoder-runner` preinstalled in the image instead."
 
   validation {
