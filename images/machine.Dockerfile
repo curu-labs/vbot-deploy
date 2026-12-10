@@ -3,7 +3,7 @@
 # Keep AGENT_CORE_REF equal to the agent-core version pinned in vbot-controld/go.mod so the
 # Go brain and the Rust executor in one deployment always come from the same release.
 ARG AGENT_CORE_REPO=https://github.com/curu-labs/agent-core.git
-ARG AGENT_CORE_REF=v0.2.1
+ARG AGENT_CORE_REF=v0.3.2
 ARG VBOT_CONTROLD_REPO=https://github.com/curu-labs/vbot-controld.git
 ARG VBOT_CONTROLD_REF=main
 
@@ -45,4 +45,4 @@ ENV HOME=/home/box \
     DISPLAY=:10 \
     VBOT_AUTO_CHROMIUM=1
 
-ENTRYPOINT ["/bin/bash", "-lc", "Xvnc :10 -rfbport 5910 -geometry 1280x800 -SecurityTypes None -localhost yes >/tmp/xvnc.log 2>&1 & xfwm4 >/tmp/xfwm4.log 2>&1 & websockify --web=/usr/share/novnc 127.0.0.1:6080 127.0.0.1:5910 >/tmp/novnc.log 2>&1 & vm-browserd -addr 127.0.0.1:9330 -workspace /workspace -display :10 >/tmp/browserd.log 2>&1 & exec vcoder-runner --connect \"${VCODER_CONTROL_WS}\" --runner-id \"${VCODER_RUNNER_ID}\" --workspace /workspace --mode vm ${VCODER_DEVICE_TOKEN:+--token \"${VCODER_DEVICE_TOKEN}\"}" ]
+ENTRYPOINT ["/bin/bash", "-lc", "Xvnc :10 -rfbport 5910 -geometry 1280x800 -SecurityTypes None -localhost yes >/tmp/xvnc.log 2>&1 & xfwm4 >/tmp/xfwm4.log 2>&1 & websockify --web=/usr/share/novnc 127.0.0.1:6080 127.0.0.1:5910 >/tmp/novnc.log 2>&1 & vm-browserd -addr 127.0.0.1:9330 -workspace /workspace -display :10 >/tmp/browserd.log 2>&1 & if [ $# -gt 0 ]; then exec vcoder-runner \"$@\"; else exec vcoder-runner --connect \"${VCODER_CONTROL_WS}\" --runner-id \"${VCODER_RUNNER_ID}\" --workspace /workspace --mode vm ${VCODER_DEVICE_TOKEN:+--token \"${VCODER_DEVICE_TOKEN}\"}; fi", "machine-entrypoint"]

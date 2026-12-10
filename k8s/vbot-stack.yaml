@@ -131,17 +131,28 @@ spec:
               valueFrom:
                 secretKeyRef:
                   name: vcoder-cloud-secrets
-                  key: pg_dsn
+                  key: vcoder_cloud_pg_dsn
+            - name: VCODER_TABLE_PREFIX
+              value: "vcoder_"
             - name: VCODER_REDIS_ADDR
               valueFrom:
                 secretKeyRef:
                   name: vcoder-cloud-secrets
                   key: redis_addr
-            - name: VCODER_INTERNAL_SECRET
+            - name: VCODER_REDIS_DB
+              value: "1"
+            - name: VCODER_REDIS_PREFIX
+              value: "vcoder_cloud:"
+            - name: VCODER_CLOUD_INTERNAL_SECRET
               valueFrom:
                 secretKeyRef:
                   name: vcoder-cloud-secrets
-                  key: internal_secret
+                  key: vcoder_cloud_internal_secret
+            - name: VCODER_MASTER_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: vcoder-cloud-secrets
+                  key: vcoder_cloud_master_key
             - name: VCODER_JWT_SECRET
               valueFrom:
                 secretKeyRef:
@@ -152,6 +163,24 @@ spec:
                 secretKeyRef:
                   name: vcoder-cloud-secrets
                   key: vcoder_service_token
+            - name: VCODER_LLM_PROVIDER
+              valueFrom:
+                secretKeyRef:
+                  name: vcoder-cloud-secrets
+                  key: llm_provider
+                  optional: true
+            - name: VCODER_LLM_BASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: vcoder-cloud-secrets
+                  key: llm_base_url
+                  optional: true
+            - name: VCODER_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: vcoder-cloud-secrets
+                  key: llm_api_key
+                  optional: true
             - name: VCODER_CODER_URL
               value: "http://coder.coder.svc.cluster.local"
           ports:
@@ -197,32 +226,26 @@ spec:
         app.kubernetes.io/name: agent-cored
     spec:
       serviceAccountName: agent-cored
-      containers:
-        - name: hub-git-sync
+      initContainers:
+        - name: hub-git-init
           image: registry.k8s.io/git-sync/git-sync:v4.2.4
           env:
             - name: GITSYNC_REPO
               value: "https://github.com/curu-labs/vbot-hub.git"
             - name: GITSYNC_REF
-              value: "main"
+              value: "v0.1.0"
             - name: GITSYNC_ROOT
               value: "/var/lib/vbot/hub"
             - name: GITSYNC_LINK
               value: "current"
-            - name: GITSYNC_PERIOD
-              value: "30s"
+            - name: GITSYNC_ONE_TIME
+              value: "true"
             - name: GITSYNC_DEPTH
               value: "1"
-          resources:
-            requests:
-              cpu: "25m"
-              memory: "64Mi"
-            limits:
-              cpu: "200m"
-              memory: "128Mi"
           volumeMounts:
             - name: vbot-hub-vol
               mountPath: /var/lib/vbot/hub
+      containers:
         - name: agent-cored
           image: ghcr.io/curu-labs/vbot-controld:latest
           args:
@@ -232,7 +255,7 @@ spec:
             - "-sandbox-runtime-class=kata"
             - "-sandbox-ws-url=ws://agent-cored.vcoder-system.svc.cluster.local:8787/ws/runner"
             - "-hub-dir=/var/lib/vbot/hub/current"
-            - "-hub-sync-interval=30s"
+            - "-hub-sync-interval=0"
           env:
             - name: POD_NAME
               valueFrom:
@@ -249,11 +272,33 @@ spec:
                 secretKeyRef:
                   name: vcoder-cloud-secrets
                   key: pg_dsn
+            - name: VBOT_TABLE_PREFIX
+              value: "vbot_"
             - name: VCODER_REDIS_ADDR
               valueFrom:
                 secretKeyRef:
                   name: vcoder-cloud-secrets
                   key: redis_addr
+            - name: VBOT_REDIS_PREFIX
+              value: "vbot:"
+            - name: VBOT_LLM_PROVIDER
+              valueFrom:
+                secretKeyRef:
+                  name: vcoder-cloud-secrets
+                  key: llm_provider
+                  optional: true
+            - name: VBOT_LLM_BASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: vcoder-cloud-secrets
+                  key: llm_base_url
+                  optional: true
+            - name: VBOT_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: vcoder-cloud-secrets
+                  key: llm_api_key
+                  optional: true
             - name: VCODER_INTERNAL_SECRET
               valueFrom:
                 secretKeyRef:

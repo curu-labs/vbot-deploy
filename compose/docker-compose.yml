@@ -45,14 +45,20 @@ services:
       redis:
         condition: service_healthy
     environment:
-      VCODER_PG_DSN: postgres://vbot:${POSTGRES_PASSWORD}@postgres:5432/vbot?sslmode=disable
+      VCODER_PG_DSN: postgres://vbot:${POSTGRES_PASSWORD}@postgres:5432/${VCODER_CLOUD_PG_DB:-vbot}?sslmode=disable
+      VCODER_TABLE_PREFIX: ${VCODER_TABLE_PREFIX:-vcoder_}
       VCODER_REDIS_ADDR: redis:6379
+      VCODER_REDIS_DB: ${VCODER_REDIS_DB:-1}
+      VCODER_REDIS_PREFIX: ${VCODER_REDIS_PREFIX:-vcoder_cloud:}
       VCODER_JWT_SECRET: ${VCODER_JWT_SECRET:?set VCODER_JWT_SECRET in .env}
+      VCODER_MASTER_KEY: ${VCODER_CLOUD_MASTER_KEY:-${VCODER_MASTER_KEY:-}}
+      VCODER_CLOUD_INTERNAL_SECRET: ${VCODER_CLOUD_INTERNAL_SECRET:-}
       VCODER_SERVICE_TOKEN: ${VCODER_SERVICE_TOKEN:?set VCODER_SERVICE_TOKEN in .env}
       VCODER_CODER_URL: ${VBOT_CODER_URL:-}
       VCODER_PUBLIC_WS_URL: ${VCODER_CLOUD_WS_URL:-ws://host.docker.internal:8788/ws/runner}
-      VBOT_LLM_PROVIDER: ${VBOT_LLM_PROVIDER:-}
-      VBOT_LLM_BASE_URL: ${VBOT_LLM_BASE_URL:-}
+      VCODER_LLM_PROVIDER: ${VCODER_LLM_PROVIDER:-${VBOT_LLM_PROVIDER:-}}
+      VCODER_LLM_BASE_URL: ${VCODER_LLM_BASE_URL:-${VBOT_LLM_BASE_URL:-}}
+      VCODER_DEFAULT_MODEL: ${VCODER_DEFAULT_MODEL:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
 
@@ -72,7 +78,9 @@ services:
         condition: service_started
     environment:
       VCODER_PG_DSN: postgres://vbot:${POSTGRES_PASSWORD}@postgres:5432/vbot?sslmode=disable
+      VBOT_TABLE_PREFIX: ${VBOT_TABLE_PREFIX:-vbot_}
       VCODER_REDIS_ADDR: redis:6379
+      VBOT_REDIS_PREFIX: ${VBOT_REDIS_PREFIX:-vbot:}
       VCODER_JWT_SECRET: ${VCODER_JWT_SECRET:?set VCODER_JWT_SECRET in .env}
       VCODER_MASTER_KEY: ${VCODER_MASTER_KEY:?set VCODER_MASTER_KEY in .env}
       VCODER_DEV_SSO: ${VCODER_DEV_SSO:-0}
@@ -83,6 +91,7 @@ services:
       VBOT_HUB_DIR: /var/lib/vbot/hub
       VBOT_HUB_SYNC_INTERVAL: ${VBOT_HUB_SYNC_INTERVAL:-30s}
       VCODER_SANDBOX_DRIVER: provisioner
+      VCODER_SANDBOX_IMAGE: ${VBOT_MACHINE_IMAGE:-ghcr.io/curu-labs/vbot-runner:latest}
       VCODER_PROVISIONER_URL: http://provisionerd:8795
       VCODER_PROVISIONER_TOKEN: ${PROVISIONER_TOKEN}
       VCODER_SANDBOX_WS_URL: ${VCODER_SANDBOX_WS_URL:-ws://host.docker.internal:8787/ws/runner}
