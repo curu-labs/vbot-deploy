@@ -6,17 +6,18 @@
 **[VBot App](https://github.com/curu-labs/vbot-app) / [VBot Control Plane](https://github.com/curu-labs/vbot-controld)（7×24 轻办公云电脑与团队协同控制面）、[VCoder Cloud](https://github.com/curu-labs/vcoder-cloud)（依托既有 K8s Coder 常驻工作区的云端自主编程引擎）与 [VBot Hub](https://github.com/curu-labs/vbot-hub)（声明式岗位/技能/MCP 目录）的容器镜像构建、Coder Terraform 自启动脚本、Docker Compose 自托管编排与 Kubernetes 集群部署清单。**
 
 > **双层工作区与纯化控制面架构**：
-> - **纯 Go 办公控制面（`vbot-controld`）+ 持久轻办公云电脑（Office VM）**：`bot-controld` 已与桌面客户端（`vbot-app`）及声明式资产仓（`vbot-hub`）完全解耦，镜像零打包业务模板，运行时通过外部卷 / `git-sync` 动态热同步 [`vbot-hub`](https://github.com/curu-labs/vbot-hub)（`bots/`、`skills/`、`mcp/`）；每位用户独占轻量持久化 `/workspace` 云电脑（含 `vbot-runner`、`vm-browserd`、Python 与办公文档工具；K8s 模式下使用 `5Gi` 独立 PVC，空闲 30 分钟仅回收计算 Pod 而保留办公文件与浏览器登录态）。
+> - **纯 Go 办公控制面（`vbot-controld`）+ 持久轻办公云电脑（Office VM）**：`controld` 已与桌面客户端（`vbot-app`）及声明式资产仓（`vbot-hub`）完全解耦，镜像零打包业务模板，运行时通过外部卷 / `git-sync` 动态热同步 [`vbot-hub`](https://github.com/curu-labs/vbot-hub)（`bots/`、`skills/`、`mcp/`）；每位用户独占轻量持久化 `/workspace` 云电脑（含 `vbot-runner`、`sandboxd`、Python 与办公文档工具；K8s 模式下使用 `5Gi` 独立 PVC，空闲 30 分钟仅回收计算 Pod 而保留办公文件与浏览器登录态）。
 > - **K8s Coder 常驻研发工作区 + VCoder Cloud**：仓库级软件工程任务派发至 `vcoder-cloudd`，通过用户个人 Coder Token 按需唤醒既有 Coder Workspace，并在 `~/.vcoder/worktrees/<repo>-<task_id>` 隔离工作树内执行编码、测试与 PR 提审。
 
 ## 目录结构
 
 | 路径 | 说明 |
 | :--- | :--- |
+| [`versions.yaml`](versions.yaml) | 跨仓制品与内容标签单一清单（契约 C6：`vbot_runner`、`vbot_hub`、服务镜像版本） |
 | [`coder/`](coder/) | 嵌入既有 K8s Coder Workspace Terraform 模板的统一自启动模块 [`vcoder-runner.tf`](coder/vcoder-runner.tf)（`coder_script`，`run_on_start = true`） |
-| [`compose/`](compose/) | 单机自托管编排（PostgreSQL + Redis + `provisionerd` + `vcoder-cloudd` + `bot-controld`）及环境变量模板 [`.env.example`](compose/.env.example) |
-| [`images/`](images/) | 多阶段镜像构建文件：`controld.Dockerfile`（纯 Go 无状态控制面，零内置模板）、`vcoder-cloudd.Dockerfile`、`provisionerd.Dockerfile` 与 `machine.Dockerfile` |
-| [`k8s/`](k8s/) | 多实例 Kubernetes 清单 [`vbot-stack.yaml`](k8s/vbot-stack.yaml)（含 Kata RuntimeClass、持久化办公 PVC RBAC、`vcoder-cloudd` + `agent-cored`、HPA 及阻断内网网段与元数据的 `NetworkPolicy`） |
+| [`compose/`](compose/) | 单机自托管编排（PostgreSQL 双库隔离 + Redis 分库 + `provisionerd` + `vcoder-cloudd` + `controld`）及环境变量模板 [`.env.example`](compose/.env.example) |
+| [`images/`](images/) | 多阶段镜像构建文件：`controld.Dockerfile`（`cmd/controld`）、`vcoder-cloudd.Dockerfile`、`provisionerd.Dockerfile` 与 `machine.Dockerfile`（`vbot-runner` + `cmd/sandboxd`） |
+| [`k8s/`](k8s/) | 多实例 Kubernetes 清单 [`vbot-stack.yaml`](k8s/vbot-stack.yaml)（双服务独立 Secret `vbot-controld-secrets` / `vcoder-cloud-secrets`、Kata RuntimeClass、持久化办公 PVC RBAC、HPA 与 `NetworkPolicy`） |
 
 ## 1. 在既有 K8s Coder 模板中接入 `vcoder-runner` 自启动
 
@@ -81,8 +82,8 @@ docker compose up -d
 
 ## 4. 安全基线核对项
 
-1. **禁止在公网开启开发登录**：对外部署必须保持 `VCODER_DEV_SSO=0`，并配置正式 OIDC 身份提供商参数。
-2. **凭据金库主密钥备份**：`VCODER_MASTER_KEY` 用于加密数据库中的用户个人 Coder Token、第三方连接凭据与 BYOK 模型密钥（AES-256-GCM），丢失将导致已保存凭据无法解密。
+1. **禁止在公网开启开发登录**：对外部署必须保持 `VBOT_DEV_SSO=0`（正式二进制未带 `-tags devsso` 也会直接拒绝启动），并配置正式 OIDC 身份提供商参数。
+2. **双服务凭据与存储隔离**：`vbot-controld`（`vbot-controld-secrets`、`VBOT_JWT_SECRET`、`VBOT_VAULT_KEY`、`VBOT_OIDC_STATE_SECRET`、`vbot` DB）与 `vcoder-cloud`（`vcoder-cloud-secrets`、`VCODER_CLOUD_JWT_SECRET`、`VCODER_CLOUD_MASTER_KEY`、`vcoder_cloud` DB）严格使用独立密钥、独立库与独立 Redis 逻辑库；`VBOT_VAULT_KEY` / `VCODER_CLOUD_MASTER_KEY` 须做好备份。
 3. **沙箱网络隔离**：Kubernetes 环境请确保 CNI 插件完整支持 [`k8s/vbot-stack.yaml`](k8s/vbot-stack.yaml) 中的 `NetworkPolicy`，阻断轻办公云电脑访问云厂商元数据地址（`169.254.169.254/32`）及全部 RFC1918/CGNAT 内网网段。
 
 基于 [MIT License](LICENSE) 开源。
