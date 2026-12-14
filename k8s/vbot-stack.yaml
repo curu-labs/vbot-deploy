@@ -334,6 +334,20 @@ spec:
                 secretKeyRef:
                   name: vbot-controld-secrets
                   key: vcoder_service_token
+            - name: VBOT_ORG_ID
+              value: "default"
+            - name: VBOT_ADMIN_USERS
+              valueFrom:
+                secretKeyRef:
+                  name: vbot-controld-secrets
+                  key: admin_users
+                  optional: true
+            - name: VBOT_OIDC_PROVIDER_NAME
+              valueFrom:
+                secretKeyRef:
+                  name: vbot-controld-secrets
+                  key: oidc_provider_name
+                  optional: true
             - name: VBOT_OIDC_ISSUER
               valueFrom:
                 secretKeyRef:
@@ -351,6 +365,78 @@ spec:
                   key: oidc_client_secret
             - name: VBOT_OIDC_REDIRECT_URL
               value: "https://vbot.example.com/auth/callback"
+            - name: VBOT_OIDC_AUTH_URL
+              valueFrom:
+                secretKeyRef:
+                  name: vbot-controld-secrets
+                  key: oidc_auth_url
+                  optional: true
+            - name: VBOT_OIDC_TOKEN_URL
+              valueFrom:
+                secretKeyRef:
+                  name: vbot-controld-secrets
+                  key: oidc_token_url
+                  optional: true
+            - name: VBOT_OIDC_USERINFO_URL
+              valueFrom:
+                secretKeyRef:
+                  name: vbot-controld-secrets
+                  key: oidc_userinfo_url
+                  optional: true
+            - name: VBOT_OIDC_JWKS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: vbot-controld-secrets
+                  key: oidc_jwks_url
+                  optional: true
+            - name: VBOT_OIDC_SCOPES
+              valueFrom:
+                secretKeyRef:
+                  name: vbot-controld-secrets
+                  key: oidc_scopes
+                  optional: true
+            - name: VBOT_OIDC_TOKEN_AUTH_METHOD
+              valueFrom:
+                secretKeyRef:
+                  name: vbot-controld-secrets
+                  key: oidc_token_auth_method
+                  optional: true
+            - name: VBOT_OIDC_TOKEN_BODY_FORMAT
+              valueFrom:
+                secretKeyRef:
+                  name: vbot-controld-secrets
+                  key: oidc_token_body_format
+                  optional: true
+            - name: VBOT_OIDC_USER_CLAIM
+              valueFrom:
+                secretKeyRef:
+                  name: vbot-controld-secrets
+                  key: oidc_user_claim
+                  optional: true
+            - name: VBOT_OIDC_DEPT_CLAIM
+              valueFrom:
+                secretKeyRef:
+                  name: vbot-controld-secrets
+                  key: oidc_dept_claim
+                  optional: true
+            - name: VBOT_OIDC_DISABLE_PKCE
+              valueFrom:
+                secretKeyRef:
+                  name: vbot-controld-secrets
+                  key: oidc_disable_pkce
+                  optional: true
+            - name: VBOT_OIDC_SKIP_ISSUER_CHECK
+              valueFrom:
+                secretKeyRef:
+                  name: vbot-controld-secrets
+                  key: oidc_skip_issuer_check
+                  optional: true
+            - name: VBOT_OIDC_SKIP_AUD_CHECK
+              valueFrom:
+                secretKeyRef:
+                  name: vbot-controld-secrets
+                  key: oidc_skip_aud_check
+                  optional: true
           ports:
             - containerPort: 8787
           readinessProbe:
