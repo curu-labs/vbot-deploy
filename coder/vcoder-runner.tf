@@ -1,14 +1,15 @@
-# Unified VCoder Cloud Runner Autostart Module for Existing Kubernetes Coder Templates
+# Unified VCoder Cloud Agent Bridge (`vcoder-agentd`) Autostart Module for Kubernetes Coder Templates
 # Drop into your existing Coder Workspace Terraform template (`coder/coder` >= 0.23.0).
 #
 # Invariants:
-# 1. `run_on_start = true` & `start_blocks_login = false`: auto-starts `vcoder-runner` in background
+# 1. `run_on_start = true` & `start_blocks_login = false`: auto-starts `vcoder-agentd` in background
 #    whenever the developer's persistent Coder Workspace Pod boots or wakes from hibernation.
-# 2. Never touches the developer's primary working directory directly; `vcoder-cloudd` confines every
-#    coding task inside `~/.vcoder/worktrees/<repo>-<task_id>` with `lock = true`.
-# 3. Reads per-user pairing credentials from `~/.vcoder/cloud-runner.env` (generated one-click in VBot).
-# 4. Installs the pinned `vcoder-runner` from the agent-core GitHub Release into
-#    `~/.vcoder/bin/<version>/` after verifying its published sha256; nothing is written outside `~/.vcoder`.
+# 2. Never touches the developer's primary working directory directly; every task runs inside an
+#    isolated locked Git worktree under `~/.vcoder/worktrees/<slug>` based on `origin/<base>`.
+# 3. Delegates SWE execution to the preinstalled official headless `vcoder` CLI via stream-json SDK,
+#    routing LLM traffic strictly through `vcoder-cloudd`'s zero-secret `/v1/llm-proxy`.
+# 4. Installs the pinned static Go `vcoder-agentd` binary from `curu-labs/vcoder-cloud` Releases
+#    into `~/.vcoder/bin/<version>/` after verifying its published sha256.
 
 variable "vcoder_agent_id" {
   type        = string
@@ -23,19 +24,25 @@ variable "vcoder_cloud_ws_url" {
 
 variable "vcoder_runner_version" {
   type        = string
-  default     = "v0.3.2"
-  description = "agent-core release whose prebuilt `vcoder-runner` is downloaded (keep equal to the agent-core version in vcoder-cloud/go.mod). Set to \"\" to use a `vcoder-runner` preinstalled in the image instead."
+  default     = "v0.4.0"
+  description = "vcoder-cloud release whose static `vcoder-agentd` binary is downloaded. Set to \"\" to use a `vcoder-agentd` preinstalled in the image instead."
 
   validation {
     condition     = var.vcoder_runner_version == "" || can(regex("^v[0-9]+\\.[0-9]+\\.[0-9]+$", var.vcoder_runner_version))
-    error_message = "vcoder_runner_version must be a release tag such as v0.1.1, or \"\"."
+    error_message = "vcoder_runner_version must be a release tag such as v0.4.0, or \"\"."
   }
 }
 
 variable "vcoder_runner_download_base" {
   type        = string
-  default     = "https://github.com/curu-labs/agent-core/releases/download"
-  description = "Base URL of the agent-core release assets; point it at an internal mirror for air-gapped clusters."
+  default     = "https://github.com/curu-labs/vcoder-cloud/releases/download"
+  description = "Base URL of the vcoder-cloud release assets; point it at an internal mirror for air-gapped clusters."
+}
+
+variable "vcoder_cli_bin" {
+  type        = string
+  default     = "vcoder"
+  description = "Name or absolute path of the preinstalled official `vcoder` CLI binary inside the Coder workspace image."
 }
 
 data "coder_workspace" "vcoder_current" {}
@@ -43,7 +50,7 @@ data "coder_workspace_owner" "vcoder_owner" {}
 
 resource "coder_script" "vcoder_runner" {
   agent_id           = var.vcoder_agent_id
-  display_name       = "VCoder Cloud Runner"
+  display_name       = "VCoder Cloud Agent"
   icon               = "/icon/code.svg"
   run_on_start       = true
   start_blocks_login = false
@@ -55,52 +62,53 @@ resource "coder_script" "vcoder_runner" {
     mkdir -p "$HOME/.vcoder/worktrees"
     chmod 700 "$HOME/.vcoder"
 
-    RUNNER_VERSION="${var.vcoder_runner_version}"
-    if [ -n "$RUNNER_VERSION" ]; then
+    CLI_BIN="${var.vcoder_cli_bin}"
+    if ! command -v "$CLI_BIN" >/dev/null 2>&1; then
+      echo "[vcoder-agentd] preinstalled '$CLI_BIN' CLI not found on PATH; skipping autostart."
+      exit 0
+    fi
+
+    AGENT_VERSION="${var.vcoder_runner_version}"
+    if [ -n "$AGENT_VERSION" ]; then
       case "$(uname -m)" in
-        x86_64 | amd64) RUNNER_ARCH="linux-amd64" ;;
-        aarch64 | arm64) RUNNER_ARCH="linux-arm64" ;;
+        x86_64 | amd64) AGENT_ARCH="linux-amd64" ;;
+        aarch64 | arm64) AGENT_ARCH="linux-arm64" ;;
         *)
-          echo "[vcoder-runner] unsupported architecture $(uname -m); skipping autostart."
+          echo "[vcoder-agentd] unsupported architecture $(uname -m); skipping autostart."
           exit 0
           ;;
       esac
-      RUNNER_DIR="$HOME/.vcoder/bin/$RUNNER_VERSION"
-      RUNNER_BIN="$RUNNER_DIR/vcoder-runner"
-      if [ ! -x "$RUNNER_BIN" ]; then
-        ASSET="vcoder-runner-$${RUNNER_VERSION}-$${RUNNER_ARCH}"
-        BASE="${var.vcoder_runner_download_base}/$${RUNNER_VERSION}"
+      AGENT_DIR="$HOME/.vcoder/bin/$AGENT_VERSION"
+      AGENT_BIN="$AGENT_DIR/vcoder-agentd"
+      if [ ! -x "$AGENT_BIN" ]; then
+        ASSET="vcoder-agentd-$${AGENT_VERSION}-$${AGENT_ARCH}"
+        BASE="${var.vcoder_runner_download_base}/$${AGENT_VERSION}"
         TMP_DIR="$(mktemp -d)"
         trap 'rm -rf "$TMP_DIR"' EXIT
         if ! curl -fsSL --retry 3 -o "$TMP_DIR/$ASSET" "$BASE/$ASSET" ||
           ! curl -fsSL --retry 3 -o "$TMP_DIR/$ASSET.sha256" "$BASE/$ASSET.sha256"; then
-          echo "[vcoder-runner] failed to download $ASSET from $BASE; skipping autostart."
+          echo "[vcoder-agentd] failed to download $ASSET from $BASE; skipping autostart."
           exit 0
         fi
         if command -v sha256sum >/dev/null 2>&1; then
           (cd "$TMP_DIR" && sha256sum -c "$ASSET.sha256" >/dev/null) || {
-            echo "[vcoder-runner] sha256 mismatch for $ASSET; refusing to install."
+            echo "[vcoder-agentd] sha256 mismatch for $ASSET; refusing to install."
             exit 1
           }
         else
           (cd "$TMP_DIR" && shasum -a 256 -c "$ASSET.sha256" >/dev/null) || {
-            echo "[vcoder-runner] sha256 mismatch for $ASSET; refusing to install."
+            echo "[vcoder-agentd] sha256 mismatch for $ASSET; refusing to install."
             exit 1
           }
         fi
-        mkdir -p "$RUNNER_DIR"
-        install -m 0755 "$TMP_DIR/$ASSET" "$RUNNER_BIN"
-        echo "[vcoder-runner] installed $RUNNER_VERSION ($RUNNER_ARCH) to $RUNNER_BIN"
+        mkdir -p "$AGENT_DIR"
+        install -m 0755 "$TMP_DIR/$ASSET" "$AGENT_BIN"
+        echo "[vcoder-agentd] installed $AGENT_VERSION ($AGENT_ARCH) to $AGENT_BIN"
       fi
-    elif command -v vcoder-runner >/dev/null 2>&1; then
-      RUNNER_BIN="$(command -v vcoder-runner)"
+    elif command -v vcoder-agentd >/dev/null 2>&1; then
+      AGENT_BIN="$(command -v vcoder-agentd)"
     else
-      echo "[vcoder-runner] vcoder_runner_version is empty and no vcoder-runner is preinstalled; skipping autostart."
-      exit 0
-    fi
-
-    if ! "$RUNNER_BIN" --help >/dev/null 2>&1; then
-      echo "[vcoder-runner] $RUNNER_BIN cannot run on this image (check the glibc version); skipping autostart."
+      echo "[vcoder-agentd] vcoder_runner_version is empty and no vcoder-agentd is preinstalled; skipping autostart."
       exit 0
     fi
 
@@ -117,23 +125,23 @@ resource "coder_script" "vcoder_runner" {
     RUNNER_ID="coder:${data.coder_workspace_owner.vcoder_owner.name}:${data.coder_workspace.vcoder_current.name}"
 
     if [ -z "$RUNNER_TOKEN" ]; then
-      echo "[vcoder-runner] $ENV_FILE has no VCODER_RUNNER_TOKEN yet; pair once in VBot Workbench -> Connections -> K8s Coder."
+      echo "[vcoder-agentd] $ENV_FILE has no VCODER_RUNNER_TOKEN yet; pair once in VBot Workbench -> Connections -> K8s Coder."
       exit 0
     fi
 
-    if pgrep -f "vcoder-runner.*--runner-id $${RUNNER_ID}" >/dev/null 2>&1; then
-      echo "[vcoder-runner] already running for $${RUNNER_ID}."
+    if pgrep -f "vcoder-agentd.*--runner-id $${RUNNER_ID}" >/dev/null 2>&1; then
+      echo "[vcoder-agentd] already running for $${RUNNER_ID}."
       exit 0
     fi
 
-    nohup "$RUNNER_BIN" \
-      --connect "$WS_URL" \
+    nohup "$AGENT_BIN" \
+      --ws-url "$WS_URL" \
       --runner-id "$RUNNER_ID" \
       --workspace "$HOME" \
-      --mode vm \
+      --cli-bin "$CLI_BIN" \
       --token "$RUNNER_TOKEN" \
-      >>"$HOME/.vcoder/vcoder-runner.log" 2>&1 &
+      >>"$HOME/.vcoder/vcoder-agentd.log" 2>&1 &
 
-    echo "[vcoder-runner] started in background for $${RUNNER_ID} -> $${WS_URL}"
+    echo "[vcoder-agentd] started in background for $${RUNNER_ID} -> $${WS_URL} (cli=$CLI_BIN)"
   EOT
 }

@@ -1,5 +1,5 @@
 # VCoder Cloud SWE Control Plane (`ghcr.io/curu-labs/vcoder-cloudd`)
-# Reuses Go SWE Agent Core + K8s Coder Workspace Wake/Worktree Orchestrator.
+# Pure Go SWE Control Plane & K8s Coder Workspace Headless vcoder CLI Orchestrator.
 ARG VCODER_CLOUD_REPO=https://github.com/curu-labs/vcoder-cloud.git
 ARG VCODER_CLOUD_REF=main
 

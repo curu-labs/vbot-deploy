@@ -8,10 +8,10 @@ artifacts:
     repo: https://github.com/curu-labs/agent-core
     tag: v0.4.0
 
-  # Frozen transition runner for vcoder-cloud K8s Coder workspaces (until vcoder-cloud switches to headless vcoder cli)
-  vcoder_runner_legacy:
-    repo: https://github.com/curu-labs/agent-core
-    tag: v0.3.2
+  # Static Go Coder workspace bridge daemon for headless vcoder CLI (curu-labs/vcoder-cloud)
+  vcoder_agentd:
+    repo: https://github.com/curu-labs/vcoder-cloud
+    tag: v0.4.0
 
   # Declarative bots, skills, and MCP catalog
   vbot_hub:
@@ -23,4 +23,4 @@ artifacts:
     vbot_controld: ghcr.io/curu-labs/vbot-controld:v0.4.0
     vbot_provisionerd: ghcr.io/curu-labs/vbot-provisionerd:v0.4.0
     vbot_machine: ghcr.io/curu-labs/vbot-runner:v0.4.0
-    vcoder_cloudd: ghcr.io/curu-labs/vcoder-cloudd:v0.3.2
+    vcoder_cloudd: ghcr.io/curu-labs/vcoder-cloudd:v0.4.0
