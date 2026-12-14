@@ -1,34 +1,42 @@
 # Persistent Per-User Office Cloud Machine Image (`ghcr.io/curu-labs/vbot-runner`)
-# Compiles `vbot-runner` from `curu-labs/agent-core` (slimmed Rust executor + C1 repo, slated to rename to `vbot-runner`)
-# and `sandboxd` from `curu-labs/vbot-controld`.
-# Keep AGENT_CORE_REF equal to the vbot-runner release pinned in versions.yaml, vbot-controld CI, and vbot-app/crates/Cargo.toml.
-ARG AGENT_CORE_REPO=https://github.com/curu-labs/agent-core.git
-ARG AGENT_CORE_REF=v0.4.0
+# Consumes the published static `vbot-runner` binary (+ sha256 verification) from
+# `curu-labs/agent-core` Releases (slated to rename to `vbot-runner`) and builds
+# `sandboxd` from `curu-labs/vbot-controld`.
+# Keep VBOT_RUNNER_VERSION aligned with versions.yaml, vbot-controld CI, and vbot-app/crates/Cargo.toml.
+ARG VBOT_RUNNER_VERSION=v0.4.0
+ARG VBOT_RUNNER_DOWNLOAD_BASE=https://github.com/curu-labs/agent-core/releases/download
 ARG VBOT_CONTROLD_REPO=https://github.com/curu-labs/vbot-controld.git
 ARG VBOT_CONTROLD_REF=main
 
-FROM alpine/git:2.47.2 AS source
-ARG AGENT_CORE_REPO
-ARG AGENT_CORE_REF
+FROM alpine:3.20 AS runner-artifact
+ARG TARGETARCH
+ARG VBOT_RUNNER_VERSION
+ARG VBOT_RUNNER_DOWNLOAD_BASE
+RUN apk add --no-cache curl ca-certificates && \
+    set -eu; \
+    asset="vbot-runner-${VBOT_RUNNER_VERSION}-linux-${TARGETARCH}"; \
+    base="${VBOT_RUNNER_DOWNLOAD_BASE}/${VBOT_RUNNER_VERSION}"; \
+    mkdir -p /out; \
+    curl -fsSL --retry 3 -o "/tmp/${asset}" "${base}/${asset}"; \
+    curl -fsSL --retry 3 -o "/tmp/${asset}.sha256" "${base}/${asset}.sha256"; \
+    (cd /tmp && sha256sum -c "${asset}.sha256"); \
+    install -m 0755 "/tmp/${asset}" /out/vbot-runner
+
+FROM alpine/git:2.47.2 AS controld-source
 ARG VBOT_CONTROLD_REPO
 ARG VBOT_CONTROLD_REF
-RUN git clone --depth 1 --branch "${AGENT_CORE_REF}" "${AGENT_CORE_REPO}" /src/agent-core && \
-    git clone --depth 1 --branch "${VBOT_CONTROLD_REF}" "${VBOT_CONTROLD_REPO}" /src/controld
-
-FROM rust:1.93-bookworm AS runner-builder
-WORKDIR /src/agent-core
-COPY --from=source /src/agent-core/specs ./specs
-COPY --from=source /src/agent-core/crates ./crates
-RUN cargo build --release --locked --manifest-path crates/Cargo.toml -p vbot-runner
+RUN git clone --depth 1 --branch "${VBOT_CONTROLD_REF}" "${VBOT_CONTROLD_REPO}" /src/controld
 
 FROM golang:1.26-bookworm AS sandboxd-builder
+ARG TARGETOS=linux
+ARG TARGETARCH=amd64
 WORKDIR /src/controld
-COPY --from=source /src/controld ./
-RUN CGO_ENABLED=0 go build -o /out/sandboxd ./cmd/sandboxd
+COPY --from=controld-source /src/controld ./
+RUN CGO_ENABLED=0 GOOS="${TARGETOS}" GOARCH="${TARGETARCH}" go build -trimpath -ldflags="-s -w" -o /out/sandboxd ./cmd/sandboxd
 
 FROM debian:bookworm-slim
-ARG AGENT_CORE_REF
-LABEL io.curu-labs.vbot-runner.version="${AGENT_CORE_REF}"
+ARG VBOT_RUNNER_VERSION
+LABEL io.curu-labs.vbot-runner.version="${VBOT_RUNNER_VERSION}"
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates curl git jq ripgrep python3 bash \
     chromium tigervnc-standalone-server xfwm4 websockify novnc \
@@ -36,7 +44,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && useradd -m -u 1000 -s /bin/bash box \
     && mkdir -p /workspace && chown box:box /workspace
 
-COPY --from=runner-builder /src/agent-core/crates/target/release/vbot-runner /usr/local/bin/vbot-runner
+COPY --from=runner-artifact /out/vbot-runner /usr/local/bin/vbot-runner
 COPY --from=sandboxd-builder /out/sandboxd /usr/local/bin/sandboxd
 
 USER box
