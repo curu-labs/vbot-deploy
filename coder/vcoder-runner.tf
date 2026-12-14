@@ -17,7 +17,7 @@ variable "vcoder_agent_id" {
 
 variable "vcoder_cloud_ws_url" {
   type        = string
-  default     = "ws://vcoder-cloudd.vcoder-system.svc.cluster.local:8788/ws/runner"
+  default     = "ws://vcoder-cloudd.vbot-system.svc.cluster.local:8788/ws/runner"
   description = "Default cluster-internal or ingress WebSocket endpoint of `vcoder-cloudd`."
 }
 

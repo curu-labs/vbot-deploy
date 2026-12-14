@@ -2,12 +2,12 @@
 apiVersion: v1
 kind: Namespace
 metadata:
-  name: vcoder-system
+  name: vbot-system
 ---
 apiVersion: v1
 kind: Namespace
 metadata:
-  name: vcoder-sandboxes
+  name: vbot-sandboxes
 ---
 apiVersion: node.k8s.io/v1
 kind: RuntimeClass
@@ -18,14 +18,14 @@ handler: kata
 apiVersion: v1
 kind: ServiceAccount
 metadata:
-  name: agent-cored
-  namespace: vcoder-system
+  name: vbot-controld
+  namespace: vbot-system
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
-  name: vcoder-sandbox-provisioner
-  namespace: vcoder-sandboxes
+  name: vbot-sandbox-provisioner
+  namespace: vbot-sandboxes
 rules:
   - apiGroups: [""]
     resources: ["pods", "persistentvolumeclaims"]
@@ -34,27 +34,27 @@ rules:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
-  name: agent-cored-sandbox-provisioner
-  namespace: vcoder-sandboxes
+  name: vbot-controld-sandbox-provisioner
+  namespace: vbot-sandboxes
 subjects:
   - kind: ServiceAccount
-    name: agent-cored
-    namespace: vcoder-system
+    name: vbot-controld
+    namespace: vbot-system
 roleRef:
   kind: Role
-  name: vcoder-sandbox-provisioner
+  name: vbot-sandbox-provisioner
   apiGroup: rbac.authorization.k8s.io
 ---
 # Restrict Lightweight Office VM Pods from accessing K8s metadata or internal RFC1918/CGNAT ranges
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: isolate-vcoder-sandboxes
-  namespace: vcoder-sandboxes
+  name: isolate-vbot-sandboxes
+  namespace: vbot-sandboxes
 spec:
   podSelector:
     matchLabels:
-      app.kubernetes.io/name: vcoder-sandbox-vm
+      app.kubernetes.io/name: vbot-sandbox-vm
   policyTypes:
     - Ingress
     - Egress
@@ -76,7 +76,7 @@ spec:
     - to:
         - namespaceSelector:
             matchLabels:
-              kubernetes.io/metadata.name: vcoder-system
+              kubernetes.io/metadata.name: vbot-system
       ports:
         - protocol: TCP
           port: 8787
@@ -99,7 +99,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: vcoder-cloudd
-  namespace: vcoder-system
+  namespace: vbot-system
 spec:
   replicas: 2
   selector:
@@ -115,7 +115,7 @@ spec:
           image: ghcr.io/curu-labs/vcoder-cloudd:v0.3.2
           args:
             - "-addr=:8788"
-            - "-public-ws-url=ws://vcoder-cloudd.vcoder-system.svc.cluster.local:8788/ws/runner"
+            - "-public-ws-url=ws://vcoder-cloudd.vbot-system.svc.cluster.local:8788/ws/runner"
           env:
             - name: POD_NAME
               valueFrom:
@@ -125,63 +125,63 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: status.podIP
-            - name: VCODER_POD_PEER_URL
+            - name: VCODER_CLOUD_POD_PEER_URL
               value: "http://$(POD_IP):8788"
-            - name: VCODER_PG_DSN
+            - name: VCODER_CLOUD_PG_DSN
               valueFrom:
                 secretKeyRef:
                   name: vcoder-cloud-secrets
                   key: pg_dsn
-            - name: VCODER_TABLE_PREFIX
+            - name: VCODER_CLOUD_TABLE_PREFIX
               value: "vcoder_"
-            - name: VCODER_REDIS_ADDR
+            - name: VCODER_CLOUD_REDIS_ADDR
               valueFrom:
                 secretKeyRef:
                   name: vcoder-cloud-secrets
                   key: redis_addr
-            - name: VCODER_REDIS_DB
+            - name: VCODER_CLOUD_REDIS_DB
               value: "1"
-            - name: VCODER_REDIS_PREFIX
+            - name: VCODER_CLOUD_REDIS_PREFIX
               value: "vcoder_cloud:"
             - name: VCODER_CLOUD_INTERNAL_SECRET
               valueFrom:
                 secretKeyRef:
                   name: vcoder-cloud-secrets
                   key: internal_secret
-            - name: VCODER_MASTER_KEY
+            - name: VCODER_CLOUD_MASTER_KEY
               valueFrom:
                 secretKeyRef:
                   name: vcoder-cloud-secrets
                   key: master_key
-            - name: VCODER_JWT_SECRET
+            - name: VCODER_CLOUD_JWT_SECRET
               valueFrom:
                 secretKeyRef:
                   name: vcoder-cloud-secrets
                   key: jwt_secret
-            - name: VCODER_SERVICE_TOKEN
+            - name: VCODER_CLOUD_SERVICE_TOKEN
               valueFrom:
                 secretKeyRef:
                   name: vcoder-cloud-secrets
                   key: service_token
-            - name: VCODER_LLM_PROVIDER
+            - name: VCODER_CLOUD_LLM_PROVIDER
               valueFrom:
                 secretKeyRef:
                   name: vcoder-cloud-secrets
                   key: llm_provider
                   optional: true
-            - name: VCODER_LLM_BASE_URL
+            - name: VCODER_CLOUD_LLM_BASE_URL
               valueFrom:
                 secretKeyRef:
                   name: vcoder-cloud-secrets
                   key: llm_base_url
                   optional: true
-            - name: VCODER_API_KEY
+            - name: VCODER_CLOUD_API_KEY
               valueFrom:
                 secretKeyRef:
                   name: vcoder-cloud-secrets
                   key: llm_api_key
                   optional: true
-            - name: VCODER_CODER_URL
+            - name: VCODER_CLOUD_CODER_URL
               value: "http://coder.coder.svc.cluster.local"
           ports:
             - containerPort: 8788
@@ -201,7 +201,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: vcoder-cloudd
-  namespace: vcoder-system
+  namespace: vbot-system
 spec:
   selector:
     app.kubernetes.io/name: vcoder-cloudd
@@ -213,19 +213,19 @@ spec:
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: agent-cored
-  namespace: vcoder-system
+  name: vbot-controld
+  namespace: vbot-system
 spec:
   replicas: 3
   selector:
     matchLabels:
-      app.kubernetes.io/name: agent-cored
+      app.kubernetes.io/name: vbot-controld
   template:
     metadata:
       labels:
-        app.kubernetes.io/name: agent-cored
+        app.kubernetes.io/name: vbot-controld
     spec:
-      serviceAccountName: agent-cored
+      serviceAccountName: vbot-controld
       initContainers:
         - name: hub-git-init
           image: registry.k8s.io/git-sync/git-sync:v4.2.4
@@ -246,15 +246,15 @@ spec:
             - name: vbot-hub-vol
               mountPath: /var/lib/vbot/hub
       containers:
-        - name: agent-cored
+        - name: vbot-controld
           image: ghcr.io/curu-labs/vbot-controld:v0.4.0
           args:
             - "-addr=:8787"
             - "-sandbox-driver=k8s"
-            - "-sandbox-k8s-ns=vcoder-sandboxes"
+            - "-sandbox-k8s-ns=vbot-sandboxes"
             - "-sandbox-runtime-class=kata"
             - "-sandbox-runner-image=ghcr.io/curu-labs/vbot-runner:v0.4.0"
-            - "-sandbox-ws-url=ws://agent-cored.vcoder-system.svc.cluster.local:8787/ws/runner"
+            - "-sandbox-ws-url=ws://vbot-controld.vbot-system.svc.cluster.local:8787/ws/runner"
             - "-hub-dir=/var/lib/vbot/hub/current"
             - "-hub-sync-interval=30s"
           env:
@@ -266,14 +266,14 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: status.podIP
-            - name: VCODER_POD_PEER_URL
+            - name: VBOT_POD_PEER_URL
               value: "http://$(POD_IP):8787"
-            - name: VCODER_PG_DSN
+            - name: VBOT_PG_DSN
               valueFrom:
                 secretKeyRef:
                   name: vbot-controld-secrets
                   key: pg_dsn
-            - name: VCODER_REDIS_ADDR
+            - name: VBOT_REDIS_ADDR
               valueFrom:
                 secretKeyRef:
                   name: vbot-controld-secrets
@@ -304,7 +304,7 @@ spec:
                   name: vbot-controld-secrets
                   key: llm_api_key
                   optional: true
-            - name: VCODER_INTERNAL_SECRET
+            - name: VBOT_INTERNAL_SECRET
               valueFrom:
                 secretKeyRef:
                   name: vbot-controld-secrets
@@ -325,10 +325,10 @@ spec:
                   name: vbot-controld-secrets
                   key: oidc_state_secret
             - name: VBOT_VCODER_CLOUD_URL
-              value: "http://vcoder-cloudd.vcoder-system.svc.cluster.local:8788"
+              value: "http://vcoder-cloudd.vbot-system.svc.cluster.local:8788"
             - name: VBOT_CODER_URL
               value: "http://coder.coder.svc.cluster.local"
-            - name: VCODER_SERVICE_TOKEN
+            - name: VBOT_VCODER_SERVICE_TOKEN
               valueFrom:
                 secretKeyRef:
                   name: vbot-controld-secrets
@@ -374,13 +374,13 @@ spec:
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
-  name: agent-cored-hpa
-  namespace: vcoder-system
+  name: vbot-controld-hpa
+  namespace: vbot-system
 spec:
   scaleTargetRef:
     apiVersion: apps/v1
     kind: Deployment
-    name: agent-cored
+    name: vbot-controld
   minReplicas: 3
   maxReplicas: 20
   metrics:
@@ -394,11 +394,11 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: agent-cored
-  namespace: vcoder-system
+  name: vbot-controld
+  namespace: vbot-system
 spec:
   selector:
-    app.kubernetes.io/name: agent-cored
+    app.kubernetes.io/name: vbot-controld
   ports:
     - name: http
       port: 8787
