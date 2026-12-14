@@ -6,7 +6,7 @@
 **[VBot App](https://github.com/curu-labs/vbot-app) / [VBot Control Plane](https://github.com/curu-labs/vbot-controld)（7×24 轻办公云电脑与团队协同控制面）、[VCoder Cloud](https://github.com/curu-labs/vcoder-cloud)（依托既有 K8s Coder 常驻工作区的云端自主编程引擎）与 [VBot Hub](https://github.com/curu-labs/vbot-hub)（声明式岗位/技能/MCP 目录）的容器镜像构建、Coder Terraform 自启动脚本、Docker Compose 自托管编排与 Kubernetes 集群部署清单。**
 
 > **双层工作区与纯化控制面架构**：
-> - **纯 Go 办公控制面（`vbot-controld`）+ 持久轻办公云电脑（Office VM）**：`bot-controld` 已与桌面客户端（`vbot-app`）及声明式资产仓（`vbot-hub`）完全解耦，镜像零打包业务模板，运行时通过外部卷 / `git-sync` 动态热同步 [`vbot-hub`](https://github.com/curu-labs/vbot-hub)（`bots/`、`skills/`、`mcp/`）；每位用户独占轻量持久化 `/workspace` 云电脑（含 `vcoder-runner`、`vm-browserd`、Python 与办公文档工具；K8s 模式下使用 `5Gi` 独立 PVC，空闲 30 分钟仅回收计算 Pod 而保留办公文件与浏览器登录态）。
+> - **纯 Go 办公控制面（`vbot-controld`）+ 持久轻办公云电脑（Office VM）**：`bot-controld` 已与桌面客户端（`vbot-app`）及声明式资产仓（`vbot-hub`）完全解耦，镜像零打包业务模板，运行时通过外部卷 / `git-sync` 动态热同步 [`vbot-hub`](https://github.com/curu-labs/vbot-hub)（`bots/`、`skills/`、`mcp/`）；每位用户独占轻量持久化 `/workspace` 云电脑（含 `vbot-runner`、`vm-browserd`、Python 与办公文档工具；K8s 模式下使用 `5Gi` 独立 PVC，空闲 30 分钟仅回收计算 Pod 而保留办公文件与浏览器登录态）。
 > - **K8s Coder 常驻研发工作区 + VCoder Cloud**：仓库级软件工程任务派发至 `vcoder-cloudd`，通过用户个人 Coder Token 按需唤醒既有 Coder Workspace，并在 `~/.vcoder/worktrees/<repo>-<task_id>` 隔离工作树内执行编码、测试与 PR 提审。
 
 ## 目录结构
@@ -31,18 +31,18 @@ module "vcoder_runner" {
 }
 ```
 
-`vcoder-runner` 由 [`curu-labs/agent-core`](https://github.com/curu-labs/agent-core) 发布。脚本按 `vcoder_runner_version` 从 agent-core Releases 下载对应架构（`linux-amd64` / `linux-arm64`）的预编译二进制，校验其 `.sha256` 后安装到 `~/.vcoder/bin/<version>/`，不写入 `~/.vcoder` 以外的任何位置；校验失败即拒绝安装。离线集群可将 `vcoder_runner_download_base` 指向内网镜像，或设为 `vcoder_runner_version = ""` 改用镜像中预装的 `vcoder-runner`。
+`vcoder-runner`（`v0.3.2` 过渡期冻结版）由 [`curu-labs/agent-core`](https://github.com/curu-labs/agent-core) 历史 Tag `v0.3.2` 发布（供 `vcoder-cloud` 切换至 headless `vcoder cli` 前过渡使用）。脚本按 `vcoder_runner_version` 从 agent-core Releases 下载对应架构（`linux-amd64` / `linux-arm64`）的预编译二进制，校验其 `.sha256` 后安装到 `~/.vcoder/bin/<version>/`，不写入 `~/.vcoder` 以外的任何位置；校验失败即拒绝安装。离线集群可将 `vcoder_runner_download_base` 指向内网镜像，或设为 `vcoder_runner_version = ""` 改用镜像中预装的 `vcoder-runner`。
 
 开发者首次在 VBot 桌面工作台 **「外部连接 → K8s Coder」** 填入个人 Coder Token 并执行一次性的 `~/.vcoder/cloud-runner.env` 配对命令后，每次 Coder Workspace 启动或从休眠唤醒时均自动后台拉起 `vcoder-runner`。
 
 ## 2. 构建镜像（本地或私有镜像仓库）
 
-`vcoder-runner` 从 [`curu-labs/agent-core`](https://github.com/curu-labs/agent-core) 构建。`AGENT_CORE_REF` 必须与 `vbot-controld/go.mod` 中的 `github.com/curu-labs/agent-core` 版本一致，确保同一部署中的 Go 内核与 Rust 执行器来自同一发布。
+办公云电脑镜像中的 `vbot-runner` 从瘦身后的纯 Rust 底层仓 [`curu-labs/agent-core`](https://github.com/curu-labs/agent-core)（`v0.4.0+`，后续更名为 `vbot-runner`）构建。`AGENT_CORE_REF` 必须与 `vbot-controld` CI 及 `vbot-app/crates/Cargo.toml` 锁定的版本一致。
 
 ```bash
 VBOT_CONTROLD_REF=main
 VCODER_CLOUD_REF=main
-AGENT_CORE_REF=v0.3.2
+AGENT_CORE_REF=v0.4.0
 
 docker build \
   --build-arg VBOT_CONTROLD_REF=${VBOT_CONTROLD_REF} \
