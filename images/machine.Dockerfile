@@ -1,6 +1,6 @@
 # Persistent Per-User Office Cloud Machine Image (`ghcr.io/curu-labs/vbot-runner`)
 # Consumes the published static `vbot-runner` binary (+ sha256 verification) from
-# `curu-labs/agent-core` Releases (slated to rename to `vbot-runner`) and builds
+# `curu-labs/agent-core` Releases and builds
 # `sandboxd` from `curu-labs/vbot-controld`.
 # Keep VBOT_RUNNER_VERSION aligned with versions.yaml, vbot-controld CI, and vbot-app/crates/Cargo.toml.
 ARG VBOT_RUNNER_VERSION=v0.4.0

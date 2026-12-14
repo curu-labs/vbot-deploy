@@ -3,7 +3,7 @@
 schema_version: 1
 
 artifacts:
-  # Pure-Rust VBot executor + C1 contract (curu-labs/agent-core, slated to rename to vbot-runner)
+  # Pure-Rust VBot executor + C1 contract (curu-labs/agent-core)
   vbot_runner:
     repo: https://github.com/curu-labs/agent-core
     tag: v0.4.0

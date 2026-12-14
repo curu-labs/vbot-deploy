@@ -51,9 +51,9 @@ jobs:
                       if ref:
                           used.add(ref["name"])
               secrets_by_dep[name] = used
-          assert secrets_by_dep.get("agent-cored"), "agent-cored must use a secret"
+          assert secrets_by_dep.get("vbot-controld"), "vbot-controld must use a secret"
           assert secrets_by_dep.get("vcoder-cloudd"), "vcoder-cloudd must use a secret"
-          assert secrets_by_dep["agent-cored"].isdisjoint(secrets_by_dep["vcoder-cloudd"]), (
+          assert secrets_by_dep["vbot-controld"].isdisjoint(secrets_by_dep["vcoder-cloudd"]), (
               f"Deployments must not share Kubernetes Secrets: {secrets_by_dep}"
           )
           print(f"Validated {len(docs)} Kubernetes resources and secret isolation ({secrets_by_dep}).")

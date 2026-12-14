@@ -27,7 +27,7 @@
 module "vcoder_runner" {
   source                = "./coder"
   vcoder_agent_id       = coder_agent.main.id
-  vcoder_cloud_ws_url   = "ws://vcoder-cloudd.vcoder-system.svc.cluster.local:8788/ws/runner"
+  vcoder_cloud_ws_url   = "ws://vcoder-cloudd.vbot-system.svc.cluster.local:8788/ws/runner"
   vcoder_runner_version = "v0.3.2" # 与 vcoder-cloud/go.mod 中的 agent-core 版本一致
 }
 ```
@@ -38,32 +38,32 @@ module "vcoder_runner" {
 
 ## 2. 构建镜像（本地或私有镜像仓库）
 
-办公云电脑镜像中的 `vbot-runner` 从瘦身后的纯 Rust 底层仓 [`curu-labs/agent-core`](https://github.com/curu-labs/agent-core)（`v0.4.0+`，后续更名为 `vbot-runner`）构建。`AGENT_CORE_REF` 必须与 `vbot-controld` CI 及 `vbot-app/crates/Cargo.toml` 锁定的版本一致。
+办公云电脑镜像中的 `vbot-runner` 直接消费纯 Rust 底层仓 [`curu-labs/agent-core`](https://github.com/curu-labs/agent-core) Releases 发布的静态二进制（含 `.sha256` 校验）。`VBOT_RUNNER_VERSION` 必须与 `versions.yaml`、`vbot-controld` CI 及 `vbot-app/crates/Cargo.toml` 锁定的版本一致。
 
 ```bash
 VBOT_CONTROLD_REF=main
 VCODER_CLOUD_REF=main
-AGENT_CORE_REF=v0.4.0
+VBOT_RUNNER_VERSION=v0.4.0
 
 docker build \
   --build-arg VBOT_CONTROLD_REF=${VBOT_CONTROLD_REF} \
-  -t ghcr.io/curu-labs/vbot-controld:latest \
+  -t ghcr.io/curu-labs/vbot-controld:v0.4.0 \
   -f images/controld.Dockerfile images
 
 docker build \
   --build-arg VCODER_CLOUD_REF=${VCODER_CLOUD_REF} \
-  -t ghcr.io/curu-labs/vcoder-cloudd:latest \
+  -t ghcr.io/curu-labs/vcoder-cloudd:v0.3.2 \
   -f images/vcoder-cloudd.Dockerfile images
 
 docker build \
   --build-arg VBOT_CONTROLD_REF=${VBOT_CONTROLD_REF} \
-  -t ghcr.io/curu-labs/vbot-provisionerd:latest \
+  -t ghcr.io/curu-labs/vbot-provisionerd:v0.4.0 \
   -f images/provisionerd.Dockerfile images
 
 docker build \
-  --build-arg AGENT_CORE_REF=${AGENT_CORE_REF} \
+  --build-arg VBOT_RUNNER_VERSION=${VBOT_RUNNER_VERSION} \
   --build-arg VBOT_CONTROLD_REF=${VBOT_CONTROLD_REF} \
-  -t ghcr.io/curu-labs/vbot-runner:latest \
+  -t ghcr.io/curu-labs/vbot-runner:v0.4.0 \
   -f images/machine.Dockerfile images
 ```
 
