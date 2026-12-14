@@ -19,22 +19,22 @@
 | [`images/`](images/) | 多阶段镜像构建文件：`controld.Dockerfile`（`cmd/controld`）、`vcoder-cloudd.Dockerfile`、`provisionerd.Dockerfile` 与 `machine.Dockerfile`（`vbot-runner` + `cmd/sandboxd`） |
 | [`k8s/`](k8s/) | 多实例 Kubernetes 清单 [`vbot-stack.yaml`](k8s/vbot-stack.yaml)（双服务独立 Secret `vbot-controld-secrets` / `vcoder-cloud-secrets`、Kata RuntimeClass、持久化办公 PVC RBAC、HPA 与 `NetworkPolicy`） |
 
-## 1. 在既有 K8s Coder 模板中接入 `vcoder-runner` 自启动
+## 1. 在既有 K8s Coder 模板中接入 `vcoder-agentd` 自启动
 
-将 [`coder/vcoder-runner.tf`](coder/vcoder-runner.tf) 加入现有 Coder Kubernetes Workspace Terraform 模板：
+将 [`coder/vcoder-runner.tf`](coder/vcoder-runner.tf) 加入现有 Coder Kubernetes Workspace Terraform 模板（镜像需预装官方 `vcoder` CLI）：
 
 ```hcl
 module "vcoder_runner" {
   source                = "./coder"
   vcoder_agent_id       = coder_agent.main.id
   vcoder_cloud_ws_url   = "ws://vcoder-cloudd.vbot-system.svc.cluster.local:8788/ws/runner"
-  vcoder_runner_version = "v0.3.2" # 与 vcoder-cloud/go.mod 中的 agent-core 版本一致
+  vcoder_runner_version = "v0.4.0" # 对应 curu-labs/vcoder-cloud 发布的静态 vcoder-agentd 版本
 }
 ```
 
-`vcoder-runner`（`v0.3.2` 过渡期冻结版）由 [`curu-labs/agent-core`](https://github.com/curu-labs/agent-core) 历史 Tag `v0.3.2` 发布（供 `vcoder-cloud` 切换至 headless `vcoder cli` 前过渡使用）。脚本按 `vcoder_runner_version` 从 agent-core Releases 下载对应架构（`linux-amd64` / `linux-arm64`）的预编译二进制，校验其 `.sha256` 后安装到 `~/.vcoder/bin/<version>/`，不写入 `~/.vcoder` 以外的任何位置；校验失败即拒绝安装。离线集群可将 `vcoder_runner_download_base` 指向内网镜像，或设为 `vcoder_runner_version = ""` 改用镜像中预装的 `vcoder-runner`。
+`vcoder-agentd` 由 [`curu-labs/vcoder-cloud`](https://github.com/curu-labs/vcoder-cloud) Releases 发布（纯 Go 静态编译，无 glibc 依赖）。脚本按 `vcoder_runner_version` 下载对应架构（`linux-amd64` / `linux-arm64`）的预编译二进制，校验 `.sha256` 后安装到 `~/.vcoder/bin/<version>/`，不写入 `~/.vcoder` 以外的任何位置；校验失败即拒绝安装。离线集群可将 `vcoder_runner_download_base` 指向内网镜像，或设为 `vcoder_runner_version = ""` 改用镜像中预装的 `vcoder-agentd`。
 
-开发者首次在 VBot 桌面工作台 **「外部连接 → K8s Coder」** 填入个人 Coder Token 并执行一次性的 `~/.vcoder/cloud-runner.env` 配对命令后，每次 Coder Workspace 启动或从休眠唤醒时均自动后台拉起 `vcoder-runner`。
+开发者首次在 VBot 桌面工作台 **「外部连接 → K8s Coder」** 填入个人 Coder Token 并执行一次性的 `~/.vcoder/cloud-runner.env` 配对命令后，每次 Coder Workspace 启动或从休眠唤醒时均自动后台拉起 `vcoder-agentd`，通过流式 SDK 驱动容器内预装的 `vcoder` CLI。
 
 ## 2. 构建镜像（本地或私有镜像仓库）
 
@@ -52,7 +52,7 @@ docker build \
 
 docker build \
   --build-arg VCODER_CLOUD_REF=${VCODER_CLOUD_REF} \
-  -t ghcr.io/curu-labs/vcoder-cloudd:v0.3.2 \
+  -t ghcr.io/curu-labs/vcoder-cloudd:v0.4.0 \
   -f images/vcoder-cloudd.Dockerfile images
 
 docker build \

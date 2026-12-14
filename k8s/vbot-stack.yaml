@@ -112,10 +112,11 @@ spec:
     spec:
       containers:
         - name: vcoder-cloudd
-          image: ghcr.io/curu-labs/vcoder-cloudd:v0.3.2
+          image: ghcr.io/curu-labs/vcoder-cloudd:v0.4.0
           args:
             - "-addr=:8788"
             - "-public-ws-url=ws://vcoder-cloudd.vbot-system.svc.cluster.local:8788/ws/runner"
+            - "-public-http-url=http://vcoder-cloudd.vbot-system.svc.cluster.local:8788"
           env:
             - name: POD_NAME
               valueFrom:
