@@ -112,7 +112,7 @@ spec:
     spec:
       containers:
         - name: vcoder-cloudd
-          image: ghcr.io/curu-labs/vcoder-cloudd:latest
+          image: ghcr.io/curu-labs/vcoder-cloudd:v0.3.2
           args:
             - "-addr=:8788"
             - "-public-ws-url=ws://vcoder-cloudd.vcoder-system.svc.cluster.local:8788/ws/runner"
@@ -131,7 +131,7 @@ spec:
               valueFrom:
                 secretKeyRef:
                   name: vcoder-cloud-secrets
-                  key: vcoder_cloud_pg_dsn
+                  key: pg_dsn
             - name: VCODER_TABLE_PREFIX
               value: "vcoder_"
             - name: VCODER_REDIS_ADDR
@@ -147,12 +147,12 @@ spec:
               valueFrom:
                 secretKeyRef:
                   name: vcoder-cloud-secrets
-                  key: vcoder_cloud_internal_secret
+                  key: internal_secret
             - name: VCODER_MASTER_KEY
               valueFrom:
                 secretKeyRef:
                   name: vcoder-cloud-secrets
-                  key: vcoder_cloud_master_key
+                  key: master_key
             - name: VCODER_JWT_SECRET
               valueFrom:
                 secretKeyRef:
@@ -162,7 +162,7 @@ spec:
               valueFrom:
                 secretKeyRef:
                   name: vcoder-cloud-secrets
-                  key: vcoder_service_token
+                  key: service_token
             - name: VCODER_LLM_PROVIDER
               valueFrom:
                 secretKeyRef:
@@ -233,7 +233,7 @@ spec:
             - name: GITSYNC_REPO
               value: "https://github.com/curu-labs/vbot-hub.git"
             - name: GITSYNC_REF
-              value: "v0.1.0"
+              value: "v0.2.0"
             - name: GITSYNC_ROOT
               value: "/var/lib/vbot/hub"
             - name: GITSYNC_LINK
@@ -247,15 +247,16 @@ spec:
               mountPath: /var/lib/vbot/hub
       containers:
         - name: agent-cored
-          image: ghcr.io/curu-labs/vbot-controld:latest
+          image: ghcr.io/curu-labs/vbot-controld:v0.4.0
           args:
             - "-addr=:8787"
             - "-sandbox-driver=k8s"
             - "-sandbox-k8s-ns=vcoder-sandboxes"
             - "-sandbox-runtime-class=kata"
+            - "-sandbox-runner-image=ghcr.io/curu-labs/vbot-runner:v0.4.0"
             - "-sandbox-ws-url=ws://agent-cored.vcoder-system.svc.cluster.local:8787/ws/runner"
             - "-hub-dir=/var/lib/vbot/hub/current"
-            - "-hub-sync-interval=0"
+            - "-hub-sync-interval=30s"
           env:
             - name: POD_NAME
               valueFrom:
@@ -270,50 +271,59 @@ spec:
             - name: VCODER_PG_DSN
               valueFrom:
                 secretKeyRef:
-                  name: vcoder-cloud-secrets
+                  name: vbot-controld-secrets
                   key: pg_dsn
-            - name: VBOT_TABLE_PREFIX
-              value: "vbot_"
             - name: VCODER_REDIS_ADDR
               valueFrom:
                 secretKeyRef:
-                  name: vcoder-cloud-secrets
+                  name: vbot-controld-secrets
                   key: redis_addr
             - name: VBOT_REDIS_PREFIX
               value: "vbot:"
+            - name: VBOT_ALLOWED_ORIGINS
+              valueFrom:
+                secretKeyRef:
+                  name: vbot-controld-secrets
+                  key: allowed_origins
+                  optional: true
             - name: VBOT_LLM_PROVIDER
               valueFrom:
                 secretKeyRef:
-                  name: vcoder-cloud-secrets
+                  name: vbot-controld-secrets
                   key: llm_provider
                   optional: true
             - name: VBOT_LLM_BASE_URL
               valueFrom:
                 secretKeyRef:
-                  name: vcoder-cloud-secrets
+                  name: vbot-controld-secrets
                   key: llm_base_url
                   optional: true
             - name: VBOT_API_KEY
               valueFrom:
                 secretKeyRef:
-                  name: vcoder-cloud-secrets
+                  name: vbot-controld-secrets
                   key: llm_api_key
                   optional: true
             - name: VCODER_INTERNAL_SECRET
               valueFrom:
                 secretKeyRef:
-                  name: vcoder-cloud-secrets
+                  name: vbot-controld-secrets
                   key: internal_secret
-            - name: VCODER_JWT_SECRET
+            - name: VBOT_JWT_SECRET
               valueFrom:
                 secretKeyRef:
-                  name: vcoder-cloud-secrets
+                  name: vbot-controld-secrets
                   key: jwt_secret
-            - name: VCODER_MASTER_KEY
+            - name: VBOT_VAULT_KEY
               valueFrom:
                 secretKeyRef:
-                  name: vcoder-cloud-secrets
-                  key: master_key
+                  name: vbot-controld-secrets
+                  key: vault_key
+            - name: VBOT_OIDC_STATE_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: vbot-controld-secrets
+                  key: oidc_state_secret
             - name: VBOT_VCODER_CLOUD_URL
               value: "http://vcoder-cloudd.vcoder-system.svc.cluster.local:8788"
             - name: VBOT_CODER_URL
@@ -321,24 +331,24 @@ spec:
             - name: VCODER_SERVICE_TOKEN
               valueFrom:
                 secretKeyRef:
-                  name: vcoder-cloud-secrets
+                  name: vbot-controld-secrets
                   key: vcoder_service_token
-            - name: VCODER_OIDC_ISSUER
+            - name: VBOT_OIDC_ISSUER
               valueFrom:
                 secretKeyRef:
-                  name: vcoder-cloud-secrets
+                  name: vbot-controld-secrets
                   key: oidc_issuer
-            - name: VCODER_OIDC_CLIENT_ID
+            - name: VBOT_OIDC_CLIENT_ID
               valueFrom:
                 secretKeyRef:
-                  name: vcoder-cloud-secrets
+                  name: vbot-controld-secrets
                   key: oidc_client_id
-            - name: VCODER_OIDC_CLIENT_SECRET
+            - name: VBOT_OIDC_CLIENT_SECRET
               valueFrom:
                 secretKeyRef:
-                  name: vcoder-cloud-secrets
+                  name: vbot-controld-secrets
                   key: oidc_client_secret
-            - name: VCODER_OIDC_REDIRECT_URL
+            - name: VBOT_OIDC_REDIRECT_URL
               value: "https://vbot.example.com/auth/callback"
           ports:
             - containerPort: 8787

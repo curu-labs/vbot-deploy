@@ -26,14 +26,35 @@ jobs:
           printf 'terraform {\n  required_providers {\n    coder = { source = "coder/coder" }\n  }\n}\n' > "$mod/providers.tf"
           terraform -chdir="$mod" init -backend=false -input=false
           terraform -chdir="$mod" validate
-      - name: Validate Kubernetes manifest invariants
+      - name: Validate Kubernetes manifest & secret isolation invariants
         run: |
           python3 -c '
-          import sys, yaml
+          import yaml
+          with open("versions.yaml", "r", encoding="utf-8") as f:
+              versions = yaml.safe_load(f)
+          assert versions["artifacts"]["vbot_runner"]["tag"].startswith("v"), "vbot_runner tag required"
+          assert versions["artifacts"]["vbot_hub"]["tag"].startswith("v"), "vbot_hub tag required"
           with open("k8s/vbot-stack.yaml", "r", encoding="utf-8") as f:
               docs = [d for d in yaml.safe_load_all(f) if d]
           kinds = {d.get("kind") for d in docs}
           for req in ("Namespace", "NetworkPolicy", "Deployment", "Service"):
               assert req in kinds, f"Missing Kubernetes resource kind: {req}"
-          print(f"Validated {len(docs)} Kubernetes resources.")
+          secrets_by_dep = {}
+          for d in docs:
+              if d.get("kind") != "Deployment":
+                  continue
+              name = d["metadata"]["name"]
+              used = set()
+              for c in d["spec"]["template"]["spec"]["containers"]:
+                  for e in c.get("env", []):
+                      ref = (e.get("valueFrom") or {}).get("secretKeyRef")
+                      if ref:
+                          used.add(ref["name"])
+              secrets_by_dep[name] = used
+          assert secrets_by_dep.get("agent-cored"), "agent-cored must use a secret"
+          assert secrets_by_dep.get("vcoder-cloudd"), "vcoder-cloudd must use a secret"
+          assert secrets_by_dep["agent-cored"].isdisjoint(secrets_by_dep["vcoder-cloudd"]), (
+              f"Deployments must not share Kubernetes Secrets: {secrets_by_dep}"
+          )
+          print(f"Validated {len(docs)} Kubernetes resources and secret isolation ({secrets_by_dep}).")
           '

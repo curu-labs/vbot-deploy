@@ -12,9 +12,9 @@ RUN git clone --depth 1 --branch "${VBOT_CONTROLD_REF}" "${VBOT_CONTROLD_REPO}" 
 FROM golang:1.26-alpine AS go-build
 WORKDIR /src/controld
 COPY --from=source /src/controld ./
-RUN CGO_ENABLED=0 go build -o /out/bot-controld ./cmd/bot-controld
+RUN CGO_ENABLED=0 go build -o /out/controld ./cmd/controld
 
 FROM alpine:3.20
 RUN apk add --no-cache ca-certificates
-COPY --from=go-build /out/bot-controld /usr/local/bin/bot-controld
-ENTRYPOINT ["bot-controld"]
+COPY --from=go-build /out/controld /usr/local/bin/controld
+ENTRYPOINT ["controld"]

@@ -8,6 +8,7 @@ services:
       POSTGRES_DB: vbot
     volumes:
       - vbot_pgdata:/var/lib/postgresql/data
+      - ./init-databases.sh:/docker-entrypoint-initdb.d/01-init-databases.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U vbot"]
       interval: 5s
@@ -24,18 +25,18 @@ services:
       retries: 10
 
   provisionerd:
-    image: ghcr.io/curu-labs/vbot-provisionerd:${VBOT_IMAGE_TAG:-latest}
+    image: ghcr.io/curu-labs/vbot-provisionerd:${VBOT_IMAGE_TAG:-v0.4.0}
     restart: unless-stopped
     environment:
       PROVISIONER_TOKEN: ${PROVISIONER_TOKEN:?set PROVISIONER_TOKEN in .env}
       HOST_MACHINES_DIR: ${HOST_MACHINES_DIR:-/var/lib/vbot/machines}
-      VBOT_MACHINE_IMAGE: ${VBOT_MACHINE_IMAGE:-ghcr.io/curu-labs/vbot-runner:latest}
+      VBOT_MACHINE_IMAGE: ${VBOT_MACHINE_IMAGE:-ghcr.io/curu-labs/vbot-runner:v0.4.0}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - ${HOST_MACHINES_DIR:-/var/lib/vbot/machines}:${HOST_MACHINES_DIR:-/var/lib/vbot/machines}
 
   vcoder-cloudd:
-    image: ghcr.io/curu-labs/vcoder-cloudd:${VCODER_CLOUD_IMAGE_TAG:-latest}
+    image: ghcr.io/curu-labs/vcoder-cloudd:${VCODER_CLOUD_IMAGE_TAG:-v0.3.2}
     restart: unless-stopped
     ports:
       - "${VCODER_CLOUD_HTTP_PORT:-8788}:8788"
@@ -45,25 +46,25 @@ services:
       redis:
         condition: service_healthy
     environment:
-      VCODER_PG_DSN: postgres://vbot:${POSTGRES_PASSWORD}@postgres:5432/${VCODER_CLOUD_PG_DB:-vbot}?sslmode=disable
+      VCODER_PG_DSN: postgres://vbot:${POSTGRES_PASSWORD}@postgres:5432/${VCODER_CLOUD_PG_DB:-vcoder_cloud}?sslmode=disable
       VCODER_TABLE_PREFIX: ${VCODER_TABLE_PREFIX:-vcoder_}
       VCODER_REDIS_ADDR: redis:6379
       VCODER_REDIS_DB: ${VCODER_REDIS_DB:-1}
       VCODER_REDIS_PREFIX: ${VCODER_REDIS_PREFIX:-vcoder_cloud:}
-      VCODER_JWT_SECRET: ${VCODER_JWT_SECRET:?set VCODER_JWT_SECRET in .env}
-      VCODER_MASTER_KEY: ${VCODER_CLOUD_MASTER_KEY:-${VCODER_MASTER_KEY:-}}
-      VCODER_CLOUD_INTERNAL_SECRET: ${VCODER_CLOUD_INTERNAL_SECRET:-}
+      VCODER_JWT_SECRET: ${VCODER_CLOUD_JWT_SECRET:?set VCODER_CLOUD_JWT_SECRET in .env}
+      VCODER_MASTER_KEY: ${VCODER_CLOUD_MASTER_KEY:?set VCODER_CLOUD_MASTER_KEY in .env}
+      VCODER_CLOUD_INTERNAL_SECRET: ${VCODER_CLOUD_INTERNAL_SECRET:?set VCODER_CLOUD_INTERNAL_SECRET in .env}
       VCODER_SERVICE_TOKEN: ${VCODER_SERVICE_TOKEN:?set VCODER_SERVICE_TOKEN in .env}
       VCODER_CODER_URL: ${VBOT_CODER_URL:-}
       VCODER_PUBLIC_WS_URL: ${VCODER_CLOUD_WS_URL:-ws://host.docker.internal:8788/ws/runner}
-      VCODER_LLM_PROVIDER: ${VCODER_LLM_PROVIDER:-${VBOT_LLM_PROVIDER:-}}
-      VCODER_LLM_BASE_URL: ${VCODER_LLM_BASE_URL:-${VBOT_LLM_BASE_URL:-}}
+      VCODER_LLM_PROVIDER: ${VCODER_LLM_PROVIDER:-}
+      VCODER_LLM_BASE_URL: ${VCODER_LLM_BASE_URL:-}
       VCODER_DEFAULT_MODEL: ${VCODER_DEFAULT_MODEL:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
 
-  bot-controld:
-    image: ghcr.io/curu-labs/vbot-controld:${VBOT_IMAGE_TAG:-latest}
+  controld:
+    image: ghcr.io/curu-labs/vbot-controld:${VBOT_IMAGE_TAG:-v0.4.0}
     restart: unless-stopped
     ports:
       - "${VBOT_HTTP_PORT:-8787}:8787"
@@ -77,21 +78,22 @@ services:
       vcoder-cloudd:
         condition: service_started
     environment:
-      VCODER_PG_DSN: postgres://vbot:${POSTGRES_PASSWORD}@postgres:5432/vbot?sslmode=disable
-      VBOT_TABLE_PREFIX: ${VBOT_TABLE_PREFIX:-vbot_}
+      VCODER_PG_DSN: postgres://vbot:${POSTGRES_PASSWORD}@postgres:5432/${VBOT_PG_DB:-vbot}?sslmode=disable
       VCODER_REDIS_ADDR: redis:6379
-      VBOT_REDIS_PREFIX: ${VBOT_REDIS_PREFIX:-vbot:}
-      VCODER_JWT_SECRET: ${VCODER_JWT_SECRET:?set VCODER_JWT_SECRET in .env}
-      VCODER_MASTER_KEY: ${VCODER_MASTER_KEY:?set VCODER_MASTER_KEY in .env}
-      VCODER_DEV_SSO: ${VCODER_DEV_SSO:-0}
-      VCODER_OIDC_ISSUER: ${VCODER_OIDC_ISSUER:-}
-      VCODER_OIDC_CLIENT_ID: ${VCODER_OIDC_CLIENT_ID:-}
-      VCODER_OIDC_CLIENT_SECRET: ${VCODER_OIDC_CLIENT_SECRET:-}
-      VCODER_OIDC_REDIRECT_URL: ${VCODER_OIDC_REDIRECT_URL:-}
+      VBOT_JWT_SECRET: ${VBOT_JWT_SECRET:?set VBOT_JWT_SECRET in .env}
+      VBOT_VAULT_KEY: ${VBOT_VAULT_KEY:?set VBOT_VAULT_KEY in .env}
+      VBOT_OIDC_STATE_SECRET: ${VBOT_OIDC_STATE_SECRET:?set VBOT_OIDC_STATE_SECRET in .env}
+      VCODER_INTERNAL_SECRET: ${VBOT_INTERNAL_SECRET:?set VBOT_INTERNAL_SECRET in .env}
+      VBOT_ALLOWED_ORIGINS: ${VBOT_ALLOWED_ORIGINS:-}
+      VBOT_DEV_SSO: ${VBOT_DEV_SSO:-0}
+      VBOT_OIDC_ISSUER: ${VBOT_OIDC_ISSUER:-}
+      VBOT_OIDC_CLIENT_ID: ${VBOT_OIDC_CLIENT_ID:-}
+      VBOT_OIDC_CLIENT_SECRET: ${VBOT_OIDC_CLIENT_SECRET:-}
+      VBOT_OIDC_REDIRECT_URL: ${VBOT_OIDC_REDIRECT_URL:-}
       VBOT_HUB_DIR: /var/lib/vbot/hub
       VBOT_HUB_SYNC_INTERVAL: ${VBOT_HUB_SYNC_INTERVAL:-30s}
       VCODER_SANDBOX_DRIVER: provisioner
-      VCODER_SANDBOX_IMAGE: ${VBOT_MACHINE_IMAGE:-ghcr.io/curu-labs/vbot-runner:latest}
+      VCODER_SANDBOX_IMAGE: ${VBOT_MACHINE_IMAGE:-ghcr.io/curu-labs/vbot-runner:v0.4.0}
       VCODER_PROVISIONER_URL: http://provisionerd:8795
       VCODER_PROVISIONER_TOKEN: ${PROVISIONER_TOKEN}
       VCODER_SANDBOX_WS_URL: ${VCODER_SANDBOX_WS_URL:-ws://host.docker.internal:8787/ws/runner}
