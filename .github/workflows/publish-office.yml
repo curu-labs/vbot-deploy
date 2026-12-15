@@ -24,11 +24,12 @@ jobs:
       ARCH: ${{ matrix.arch }}
       REPO: ghcr.io/curu-labs
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
           fetch-depth: 0
       - name: Verify release inputs against the tagged checksums
+        id: inputs
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -38,6 +39,15 @@ jobs:
           git diff --exit-code "refs/tags/office-$version" HEAD -- \
             "releases/$version/SHA256SUMS" charts/vbot images versions.yaml
           echo "VERSION=$version" >> "$GITHUB_ENV"
+          archive="vbot-images-$version-linux-$ARCH.tar.gz"
+          pins="releases/$version/images.sha256"
+          if [[ -f "$pins" ]] && grep -Fq "  $archive" "$pins"; then
+            gh release download "office-$version" -p "$archive"
+            grep -F "  $archive" "$pins" | sha256sum -c -
+            docker load -i "$archive"
+            echo "restored=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           file="vbot-runtime-$version-linux-$ARCH.tar.gz"
           for _ in {1..40}; do
             if gh release download "office-$version" -p "$file" --clobber; then break; fi
@@ -47,6 +57,7 @@ jobs:
           mkdir runtime
           tar --no-same-owner -xzf "$file" -C runtime
       - name: Build production images
+        if: steps.inputs.outputs.restored != 'true'
         run: |
           runner=$(awk '/^  vbot_runner:/ {found=1} found && /tag:/ {print $2; exit}' versions.yaml)
           docker build --build-arg "VERSION=$VERSION" -f images/controld-local.Dockerfile \
@@ -58,13 +69,14 @@ jobs:
       - name: Check the web console and closed sign-in policy
         run: ./scripts/test-office-images.sh "$REPO" "$VERSION"
       - name: Publish a portable Docker archive for offline installs
+        if: steps.inputs.outputs.restored != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           archive="vbot-images-$VERSION-linux-$ARCH.tar.gz"
           docker save "$REPO/vbot-controld:$VERSION" "$REPO/vbot-hub:$VERSION" "$REPO/vbot-machine:$VERSION" | gzip -1 > "$archive"
           sha256sum "$archive" > "$archive.sha256"
-          gh release upload "office-$VERSION" "$archive" "$archive.sha256" --clobber
+          gh release upload "office-$VERSION" "$archive" "$archive.sha256"
       - name: Push platform images to GitHub Container Registry
         env:
           GH_TOKEN: ${{ github.token }}
@@ -73,7 +85,11 @@ jobs:
           for component in controld hub machine; do
             ref="$REPO/vbot-$component:$VERSION"
             docker tag "$ref" "$ref-$ARCH"
-            docker push "$ref-$ARCH"
+            for delay in 5 15 30 0; do
+              if docker push "$ref-$ARCH"; then break; fi
+              if [[ "$delay" == 0 ]]; then exit 1; fi
+              sleep "$delay"
+            done
           done
 
   publish:
@@ -83,7 +99,7 @@ jobs:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - name: Publish multi-architecture indexes and the Helm OCI package
@@ -96,6 +112,8 @@ jobs:
             ref="ghcr.io/curu-labs/vbot-$component:$version"
             docker buildx imagetools create -t "$ref" "$ref-amd64" "$ref-arm64"
             docker buildx imagetools inspect "$ref"
+            docker buildx imagetools inspect --raw "$ref" | jq -e \
+              '[.manifests[].platform | select(.os == "linux").architecture] | sort == ["amd64", "arm64"]'
           done
           file="vbot-$version.tgz"
           gh release download "office-$version" -p "$file"
