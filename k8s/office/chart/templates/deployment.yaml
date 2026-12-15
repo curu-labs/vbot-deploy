@@ -1,0 +1,141 @@
+{{- if ne .Release.Namespace "vbot-system" }}{{ fail "use -n vbot-system to match the sandbox RoleBinding" }}{{ end -}}
+{{- $prefix := trimSuffix "/" .Values.images.prefix -}}
+{{- $tag := required "images.tag required" .Values.images.tag -}}
+{{- if .Values.iam.enabled }}
+{{- if not (and (hasPrefix "https://" .Values.iam.issuer) (regexMatch "^https://[A-Za-z0-9.-]+(:[0-9]+)?$" .Values.iam.origin)) }}
+{{- fail "iam.issuer and iam.origin must use HTTPS and origin cannot contain a path" }}
+{{- end }}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vbot-controld
+  namespace: {{ .Release.Namespace }}
+spec:
+  # This release has a single agent/runner directory. Multi-pod needs Redis.
+  replicas: 1
+  strategy:
+    type: Recreate
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: vbot-controld
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: vbot-controld
+    spec:
+      serviceAccountName: vbot-controld
+      automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: vbot-pull
+      nodeSelector:
+        kubernetes.io/arch: amd64
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      initContainers:
+        - name: hub
+          image: "{{ $prefix }}/hub:{{ $tag }}"
+          imagePullPolicy: IfNotPresent
+          securityContext: &containerSecurity
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {cpu: 200m, memory: 64Mi}
+          volumeMounts:
+            - {name: catalog, mountPath: /var/lib/vbot/hub}
+      containers:
+        - name: controld
+          image: "{{ $prefix }}/controld:{{ $tag }}"
+          imagePullPolicy: IfNotPresent
+          securityContext: *containerSecurity
+          ports:
+            - {name: http, containerPort: 8787}
+          args:
+            - "-addr=:8787"
+            - "-web-dist=/opt/vbot/web"
+            - "-hub-dir=/var/lib/vbot/hub/current"
+            - "-sandbox-driver=k8s"
+            - "-sandbox-k8s-ns=vbot-sandboxes"
+            - "-sandbox-ws-url=ws://vbot-controld.{{ .Release.Namespace }}.svc:8787/ws/runner"
+            - "-sandbox-runner-image={{ $prefix }}/machine:{{ $tag }}"
+            - "-sandbox-ready-timeout=3m"
+            - "-sandbox-storage-class={{ required "storageClass required" .Values.storageClass }}"
+          env:
+            - name: POD_NAME
+              valueFrom: {fieldRef: {fieldPath: metadata.name}}
+            - name: VBOT_ORG_ID
+              value: {{ .Values.organization | quote }}
+            - {name: VBOT_DISABLE_LOCAL_LOGIN, value: "true"}
+            - name: VBOT_PG_DSN
+              value: "host=vbot-db port=5432 dbname=vbot sslmode=require connect_timeout=8"
+            # Pass credentials separately, so pgx handles special characters verbatim.
+            - name: PGUSER
+              valueFrom:
+                secretKeyRef: {name: vbot.vbot-db.credentials.postgresql.acid.zalan.do, key: username}
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef: {name: vbot.vbot-db.credentials.postgresql.acid.zalan.do, key: password}
+            {{- range $key := list "jwt_secret" "vault_key" "internal_secret" "oidc_state_secret" }}
+            - name: VBOT_{{ upper $key }}
+              valueFrom:
+                secretKeyRef: {name: vbot-controld-secrets, key: {{ $key }}}
+            {{- end }}
+            {{- with .Values.modelSecret }}
+            {{- range $key := list "llm_provider" "llm_base_url" "api_key" }}
+            - name: VBOT_{{ upper $key }}
+              valueFrom:
+                secretKeyRef: {name: {{ $.Values.modelSecret | quote }}, key: {{ $key }}}
+            {{- end }}
+            {{- end }}
+            {{- if .Values.iam.enabled }}
+            - {name: VBOT_OIDC_PROVIDER_NAME, value: {{ .Values.iam.providerName | quote }}}
+            - {name: VBOT_OIDC_ISSUER, value: {{ .Values.iam.issuer | quote }}}
+            - {name: VBOT_OIDC_USER_CLAIM, value: {{ .Values.iam.userClaim | quote }}}
+            - {name: VBOT_ALLOWED_ORIGINS, value: {{ .Values.iam.origin | quote }}}
+            - {name: VBOT_OIDC_REDIRECT_URL, value: "{{ .Values.iam.origin }}/auth/callback"}
+            - name: VBOT_OIDC_CLIENT_ID
+              valueFrom:
+                secretKeyRef: {name: {{ .Values.iam.secret | quote }}, key: client_id}
+            - name: VBOT_OIDC_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef: {name: {{ .Values.iam.secret | quote }}, key: client_secret}
+            - name: VBOT_ADMIN_USERS
+              valueFrom:
+                secretKeyRef: {name: {{ .Values.iam.secret | quote }}, key: admin_users, optional: true}
+            {{- end }}
+          startupProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 3
+            failureThreshold: 40
+          readinessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 15
+          resources:
+            requests: {cpu: 100m, memory: 192Mi}
+            limits: {cpu: "2", memory: 1Gi}
+          volumeMounts:
+            - {name: catalog, mountPath: /var/lib/vbot/hub, readOnly: true}
+            - {name: temp, mountPath: /tmp}
+            - {name: api, mountPath: /var/run/secrets/kubernetes.io/serviceaccount, readOnly: true}
+      volumes:
+        - name: catalog
+          emptyDir: {sizeLimit: 64Mi}
+        - name: temp
+          emptyDir: {sizeLimit: 512Mi}
+        - name: api
+          projected:
+            sources:
+              - serviceAccountToken: {path: token, expirationSeconds: 3600}
+              - configMap:
+                  name: kube-root-ca.crt
+                  items: [{key: ca.crt, path: ca.crt}]

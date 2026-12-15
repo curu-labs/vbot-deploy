@@ -1,0 +1,5 @@
+apiVersion: v2
+name: vbot-office
+version: 0.1.0
+type: application
+description: VBot control plane, same-origin web administration and per-user Kubernetes workspaces

@@ -1,0 +1,16 @@
+# No public route or login is provisioned by default. Use a private repository.
+images:
+  prefix: registry.example.invalid/vbot
+  tag: dev
+organization: default
+storageClass: longhorn
+# Existing Secret, if a platform model has been authorized. Otherwise BYOK.
+modelSecret: ""
+# Enable only after registering <origin>/auth/callback and providing the Secret.
+iam:
+  enabled: false
+  issuer: ""
+  origin: ""
+  secret: vbot-oidc
+  userClaim: sub
+  providerName: Enterprise IAM

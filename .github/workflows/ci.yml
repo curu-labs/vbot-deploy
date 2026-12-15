@@ -17,6 +17,37 @@ jobs:
       - uses: actions/checkout@v4
       - name: Validate Docker Compose schema
         run: docker compose --env-file compose/.env.example -f compose/docker-compose.yml config --quiet
+      - name: Validate the internal VBot deployment
+        run: |
+          shellcheck scripts/*.sh
+          helm lint k8s/office/chart -n vbot-system
+          helm template vbot k8s/office/chart -n vbot-system > "$RUNNER_TEMP/office.yaml"
+          helm template vbot k8s/office/chart -n vbot-system --set iam.enabled=true \
+            --set iam.issuer=https://iam.example.org --set iam.origin=https://vbot.example.org \
+            > "$RUNNER_TEMP/office-iam.yaml"
+          python3 - <<'PY'
+          import os, pathlib, yaml
+          root = pathlib.Path(os.environ["RUNNER_TEMP"])
+          for iam in [False, True]:
+              name = "office-iam.yaml" if iam else "office.yaml"
+              docs = {o["kind"]: o for o in yaml.safe_load_all((root / name).read_text()) if o}
+              assert set(docs) == {"Service", "Deployment"}
+              assert docs["Service"]["spec"]["type"] == "ClusterIP"
+              pod = docs["Deployment"]["spec"]["template"]["spec"]
+              assert pod["automountServiceAccountToken"] is False
+              assert pod["imagePullSecrets"] == [{"name": "vbot-pull"}]
+              c = pod["containers"][0]
+              env = {e["name"]: e for e in c["env"]}
+              assert env["VBOT_DISABLE_LOCAL_LOGIN"]["value"] == "true"
+              assert ("VBOT_OIDC_CLIENT_ID" in env) == iam
+              assert ("VBOT_ADMIN_USERS" in env) == iam
+              assert "-sandbox-driver=k8s" in c["args"] and "-sandbox-storage-class=longhorn" in c["args"]
+              assert not any("runtime-class" in x for x in c["args"])
+          rules = {o["kind"]: o for o in yaml.safe_load_all(pathlib.Path("k8s/office/isolation.yaml").read_text())}
+          assert rules["ServiceAccount"]["automountServiceAccountToken"] is False
+          assert rules["NetworkPolicy"]["spec"]["ingress"] == []
+          assert rules["Role"]["rules"] == [dict(apiGroups=[""], resources=["pods", "persistentvolumeclaims"], verbs=["create", "delete"])]
+          PY
       - uses: hashicorp/setup-terraform@v3
       - name: Validate Coder runner Terraform module
         run: |

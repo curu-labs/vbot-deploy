@@ -1,0 +1,25 @@
+# Managed separately from application rollouts. Never delete this CR on rollback.
+apiVersion: acid.zalan.do/v1
+kind: postgresql
+metadata:
+  name: vbot-db
+  namespace: vbot-system
+spec:
+  teamId: vbot
+  numberOfInstances: 2
+  volume:
+    size: 5Gi
+    storageClass: longhorn
+  users:
+    vbot: []
+  databases:
+    vbot: vbot
+  postgresql:
+    version: "17"
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
