@@ -1,5 +1,9 @@
 # VBot & VCoder Cloud Deploy
 
+**[VBot Helm Chart](charts/vbot/README.md)** · [下载 Helm 安装包和双架构镜像](https://github.com/curu-labs/vbot-deploy/releases/tag/office-0.1.0) · [发布流程](releases/README.md)
+
+Chart 支持工作台、管理界面、SQLite 或 PostgreSQL、OIDC 登录和可选的 Kubernetes 云电脑。默认仅创建集群内部服务，关闭登录。Chart 采用 MIT 许可，控制面与沙箱守护进程另有组件许可。
+
 [![Validate Deployment Manifests](https://github.com/curu-labs/vbot-deploy/actions/workflows/ci.yml/badge.svg)](https://github.com/curu-labs/vbot-deploy/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 

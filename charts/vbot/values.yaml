@@ -1,0 +1,61 @@
+# Single control-plane replica. All image tags default to Chart.appVersion.
+images:
+  controld: ghcr.io/curu-labs/vbot-controld
+  hub: ghcr.io/curu-labs/vbot-hub
+  machine: ghcr.io/curu-labs/vbot-machine
+  tag: ""
+  pullPolicy: IfNotPresent
+# Control plane only. For private workspaces see the dedicated namespace instructions.
+imagePullSecrets: []
+organization: default
+
+# Optional pre-existing Secret with jwt_secret, vault_key, internal_secret and
+# oidc_state_secret. Otherwise Helm generates independent keys on first install.
+existingSecret: ""
+# Optional Secret keys: api_key, llm_provider, llm_base_url.
+modelSecret: ""
+
+auth:
+  # closed | local | oidc. No accounts or login methods are enabled by default.
+  mode: closed
+  # Local: username, password. OIDC: client_id, client_secret, optional admin_users.
+  existingSecret: ""
+  origin: ""
+  issuer: ""
+  providerName: Enterprise SSO
+  userClaim: sub
+
+database:
+  # sqlite | postgres
+  type: sqlite
+  # For postgres, use an existing Secret with a pg_dsn key.
+  existingSecret: ""
+  sqlite:
+    existingClaim: ""
+    storageClass: ""
+    size: 5Gi
+
+service:
+  port: 8787
+  annotations: {}
+
+sandbox:
+  enabled: false
+  # Defaults to <release namespace>-<release>-work. Must be dedicated to this release.
+  namespace: ""
+  createNamespace: true
+  storageClass: ""
+  runtimeClass: ""
+  readyTimeout: 3m
+  idleTTL: 30m
+  quota:
+    pods: 10
+    claims: 20
+    storage: 100Gi
+
+resources:
+  requests: {cpu: 100m, memory: 192Mi}
+  limits: {cpu: "2", memory: 1Gi}
+nodeSelector: {}
+tolerations: []
+affinity: {}

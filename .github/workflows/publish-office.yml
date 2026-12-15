@@ -1,0 +1,101 @@
+name: Publish VBot chart and containers
+on:
+  push:
+    tags: ['office-*']
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+permissions: {}
+jobs:
+  images:
+    if: github.repository == 'curu-labs/vbot-deploy'
+    permissions:
+      packages: write
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {arch: amd64, runner: ubuntu-24.04}
+          - {arch: arm64, runner: ubuntu-24.04-arm}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    env:
+      ARCH: ${{ matrix.arch }}
+      REPO: ghcr.io/curu-labs
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify release inputs against the tagged checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${GITHUB_REF_NAME#office-}
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$version" = "$(awk '$1 == "version:" {print $2}' charts/vbot/Chart.yaml)"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          file="vbot-runtime-$version-linux-$ARCH.tar.gz"
+          for _ in {1..40}; do
+            if gh release download "$GITHUB_REF_NAME" -p "$file" --clobber; then break; fi
+            sleep 10
+          done
+          grep -F "  $file" "releases/$version/SHA256SUMS" | sha256sum -c -
+          mkdir runtime
+          tar --no-same-owner -xzf "$file" -C runtime
+      - name: Build production images
+        run: |
+          runner=$(awk '/^  vbot_runner:/ {found=1} found && /tag:/ {print $2; exit}' versions.yaml)
+          docker build --build-arg "VERSION=$VERSION" -f images/controld-local.Dockerfile \
+            -t "$REPO/vbot-controld:$VERSION" runtime/controld
+          docker build --build-arg "VERSION=$VERSION" -f images/hub.Dockerfile \
+            -t "$REPO/vbot-hub:$VERSION" runtime/hub
+          docker build --build-arg "VBOT_RUNNER_VERSION=$runner" --build-arg MACHINE_PAYLOAD=local \
+            -f images/machine.Dockerfile -t "$REPO/vbot-machine:$VERSION" runtime/machine
+      - name: Check the web console and closed sign-in policy
+        run: ./scripts/test-office-images.sh "$REPO" "$VERSION"
+      - name: Publish a portable Docker archive for offline installs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          archive="vbot-images-$VERSION-linux-$ARCH.tar.gz"
+          docker save "$REPO/vbot-controld:$VERSION" "$REPO/vbot-hub:$VERSION" "$REPO/vbot-machine:$VERSION" | gzip -1 > "$archive"
+          sha256sum "$archive" > "$archive.sha256"
+          gh release upload "$GITHUB_REF_NAME" "$archive" "$archive.sha256" --clobber
+      - name: Push platform images to GitHub Container Registry
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for component in controld hub machine; do
+            ref="$REPO/vbot-$component:$VERSION"
+            docker tag "$ref" "$ref-$ARCH"
+            docker push "$ref-$ARCH"
+          done
+
+  publish:
+    needs: images
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Publish multi-architecture indexes and the Helm OCI package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${GITHUB_REF_NAME#office-}
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for component in controld hub machine; do
+            ref="ghcr.io/curu-labs/vbot-$component:$version"
+            docker buildx imagetools create -t "$ref" "$ref-amd64" "$ref-arm64"
+            docker buildx imagetools inspect "$ref"
+          done
+          file="vbot-$version.tgz"
+          gh release download "$GITHUB_REF_NAME" -p "$file"
+          grep -F "  $file" "releases/$version/SHA256SUMS" | sha256sum -c -
+          echo "$GH_TOKEN" | helm registry login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          helm push "$file" oci://ghcr.io/curu-labs/charts

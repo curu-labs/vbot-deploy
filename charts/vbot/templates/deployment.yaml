@@ -1,0 +1,183 @@
+{{- $tag := default .Chart.AppVersion .Values.images.tag }}
+{{- $auth := .Values.auth }}
+{{- if and (ne $auth.mode "closed") (not $auth.existingSecret) }}
+{{- fail "auth.existingSecret is required for local or oidc login" }}
+{{- end }}
+{{- if and (eq $auth.mode "oidc") (not (and (hasPrefix "https://" $auth.issuer) (regexMatch "^https://[A-Za-z0-9.-]+(:[0-9]+)?$" $auth.origin))) }}
+{{- fail "auth.issuer and auth.origin must use HTTPS. Specify the origin without a path or trailing slash." }}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "vbot.fullname" . }}
+  labels:
+    {{- include "vbot.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      {{- include "vbot.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "vbot.labels" . | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      {{- if .Values.sandbox.enabled }}
+      serviceAccountName: {{ include "vbot.fullname" . }}
+      {{- end }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      initContainers:
+        - name: hub
+          image: {{ printf "%s:%s" .Values.images.hub $tag | quote }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          securityContext:
+            {{- include "vbot.security" . | nindent 12 }}
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {cpu: 200m, memory: 64Mi}
+          volumeMounts:
+            - {name: catalog, mountPath: /var/lib/vbot/hub}
+      containers:
+        - name: controld
+          image: {{ printf "%s:%s" .Values.images.controld $tag | quote }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          securityContext:
+            {{- include "vbot.security" . | nindent 12 }}
+          args:
+            - "-addr=:8787"
+            - "-web-dist=/opt/vbot/web"
+            - "-hub-dir=/var/lib/vbot/hub/current"
+            {{- if .Values.sandbox.enabled }}
+            - "-sandbox-driver=k8s"
+            - {{ printf "-sandbox-k8s-ns=%s" (include "vbot.sandboxNamespace" .) | quote }}
+            - {{ printf "-sandbox-runner-image=%s:%s" .Values.images.machine $tag | quote }}
+            - "-sandbox-ws-url=ws://{{ include "vbot.fullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.service.port }}/ws/runner"
+            - {{ printf "-sandbox-ready-timeout=%s" .Values.sandbox.readyTimeout | quote }}
+            - {{ printf "-sandbox-idle-ttl=%s" .Values.sandbox.idleTTL | quote }}
+            {{- with .Values.sandbox.storageClass }}
+            - {{ printf "-sandbox-storage-class=%s" . | quote }}
+            {{- end }}
+            {{- with .Values.sandbox.runtimeClass }}
+            - {{ printf "-sandbox-runtime-class=%s" . | quote }}
+            {{- end }}
+            {{- else }}
+            - "-sandbox-driver=none"
+            {{- end }}
+          ports:
+            - {name: http, containerPort: 8787}
+          env:
+            - name: POD_NAME
+              valueFrom: {fieldRef: {fieldPath: metadata.name}}
+            - name: VBOT_ORG_ID
+              value: {{ .Values.organization | quote }}
+            - name: VBOT_DISABLE_LOCAL_LOGIN
+              value: {{ ne $auth.mode "local" | quote }}
+            {{- range $key := list "jwt_secret" "vault_key" "internal_secret" "oidc_state_secret" }}
+            - name: VBOT_{{ upper $key }}
+              valueFrom:
+                secretKeyRef: {name: {{ include "vbot.secret" $ | quote }}, key: {{ $key }}}
+            {{- end }}
+            {{- if eq .Values.database.type "postgres" }}
+            - name: VBOT_PG_DSN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "database.existingSecret containing pg_dsn is required for postgres" .Values.database.existingSecret | quote }}
+                  key: pg_dsn
+            {{- else }}
+            - {name: VBOT_DB_PATH, value: /var/lib/vbot/data/controld.sqlite}
+            {{- end }}
+            {{- with .Values.modelSecret }}
+            {{- range $key := list "llm_provider" "llm_base_url" "api_key" }}
+            - name: VBOT_{{ upper $key }}
+              valueFrom:
+                secretKeyRef: {name: {{ $.Values.modelSecret | quote }}, key: {{ $key }}}
+            {{- end }}
+            {{- end }}
+            {{- with $auth.origin }}
+            - name: VBOT_ALLOWED_ORIGINS
+              value: {{ . | quote }}
+            {{- end }}
+            {{- if eq $auth.mode "local" }}
+            {{- range $key := list "username" "password" }}
+            - name: VBOT_ADMIN_{{ upper $key }}
+              valueFrom:
+                secretKeyRef: {name: {{ $auth.existingSecret | quote }}, key: {{ $key }}}
+            {{- end }}
+            {{- else if eq $auth.mode "oidc" }}
+            - {name: VBOT_OIDC_PROVIDER_NAME, value: {{ $auth.providerName | quote }}}
+            - {name: VBOT_OIDC_ISSUER, value: {{ $auth.issuer | quote }}}
+            - {name: VBOT_OIDC_REDIRECT_URL, value: {{ printf "%s/auth/callback" $auth.origin | quote }}}
+            - {name: VBOT_OIDC_USER_CLAIM, value: {{ $auth.userClaim | quote }}}
+            {{- range $key := list "client_id" "client_secret" }}
+            - name: VBOT_OIDC_{{ upper $key }}
+              valueFrom:
+                secretKeyRef: {name: {{ $auth.existingSecret | quote }}, key: {{ $key }}}
+            {{- end }}
+            - name: VBOT_ADMIN_USERS
+              valueFrom:
+                secretKeyRef: {name: {{ $auth.existingSecret | quote }}, key: admin_users, optional: true}
+            {{- end }}
+          startupProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 3
+            failureThreshold: 40
+          readinessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 15
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - {name: catalog, mountPath: /var/lib/vbot/hub, readOnly: true}
+            - {name: temp, mountPath: /tmp}
+            {{- if eq .Values.database.type "sqlite" }}
+            - {name: data, mountPath: /var/lib/vbot/data}
+            {{- end }}
+            {{- if .Values.sandbox.enabled }}
+            - {name: api, mountPath: /var/run/secrets/kubernetes.io/serviceaccount, readOnly: true}
+            {{- end }}
+      volumes:
+        - name: catalog
+          emptyDir: {sizeLimit: 64Mi}
+        - name: temp
+          emptyDir: {sizeLimit: 512Mi}
+        {{- if eq .Values.database.type "sqlite" }}
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ include "vbot.claim" . | quote }}
+        {{- end }}
+        {{- if .Values.sandbox.enabled }}
+        - name: api
+          projected:
+            sources:
+              - serviceAccountToken: {path: token, expirationSeconds: 3600}
+              - configMap:
+                  name: kube-root-ca.crt
+                  items: [{key: ca.crt, path: ca.crt}]
+        {{- end }}
