@@ -11,13 +11,17 @@ cleanup() {
 }
 trap cleanup EXIT
 mkdir "$tmp/hub" "$tmp/data"
-chmod 0777 "$tmp/hub" "$tmp/data"
+chmod 0755 "$tmp/hub"
+chmod 0777 "$tmp/data"
 export VBOT_JWT_SECRET VBOT_VAULT_KEY VBOT_INTERNAL_SECRET VBOT_OIDC_STATE_SECRET
 VBOT_JWT_SECRET=$(openssl rand -hex 32)
 VBOT_VAULT_KEY=$(openssl rand -hex 32)
 VBOT_INTERNAL_SECRET=$(openssl rand -hex 32)
 VBOT_OIDC_STATE_SECRET=$(openssl rand -hex 32)
-docker run --network none --rm --read-only -v "$tmp/hub:/var/lib/vbot/hub" "$prefix-hub:$tag"
+# Keep the nested catalog directories owned by the runner on Linux bind mounts.
+# The control plane still reads the result as the production UID, read-only.
+docker run --network none --rm --read-only --user "$(id -u):$(id -g)" \
+  -v "$tmp/hub:/var/lib/vbot/hub" "$prefix-hub:$tag"
 docker run -d --name "$name" --network none --cap-drop ALL --read-only --tmpfs /tmp \
   -v "$tmp/hub:/var/lib/vbot/hub:ro" -v "$tmp/data:/var/lib/vbot/data" \
   -e VBOT_JWT_SECRET -e VBOT_VAULT_KEY -e VBOT_INTERNAL_SECRET -e VBOT_OIDC_STATE_SECRET \

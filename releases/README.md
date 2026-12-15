@@ -23,3 +23,5 @@ cp "$out/SHA256SUMS" "releases/$version/"
 3. Inspect the runtime archives, their third-party notices and the packaged chart. Commit the chart, workflow and matching `releases/X.Y.Z/SHA256SUMS`. Keep the binary archives out of Git.
 4. Prepare a draft GitHub release for `office-X.Y.Z` on the reviewed commit. Attach the four files from the output directory. Push the corresponding Git tag and publish the draft. The tag workflow waits up to several minutes for the release assets to become available.
 5. Check both platform jobs, the Docker archive checksums, the OCI chart, and both architectures of each registry index. Confirm public visibility using an anonymous pull. Do not replace inputs for a published version.
+
+For a transient failure, rerun the failed jobs. If a test or workflow fix is required before the first successful publication, tag the fix as `office-X.Y.Z-retry.1` (increase the counter for subsequent attempts). The retry uses the original release and checks that its checksums, chart, image sources and version pins are unchanged. Leave the original tag in place. Use a new version for changes to the shipped inputs.
