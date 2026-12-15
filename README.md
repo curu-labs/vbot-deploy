@@ -15,6 +15,8 @@ Chart 支持工作台、管理界面、SQLite 或 PostgreSQL、OIDC 登录和可
 
 ## 目录结构
 
+需要部署当前工作树、管理界面和按用户分配的普通容器 Pod 时，请使用 [Kubernetes 内网部署指南](k8s/office/README.md)。这套配置使用独立 PostgreSQL、Longhorn 工作卷和内网 Service，默认关闭登录。
+
 | 路径 | 说明 |
 | :--- | :--- |
 | [`versions.yaml`](versions.yaml) | 跨仓制品与内容标签单一清单（契约 C6：`vbot_runner`、`vbot_hub`、服务镜像版本） |

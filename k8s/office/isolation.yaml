@@ -1,0 +1,95 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: vbot-controld
+  namespace: vbot-system
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: default
+  namespace: vbot-sandboxes
+automountServiceAccountToken: false
+imagePullSecrets:
+  - name: vbot-pull
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: vbot-machine-manager
+  namespace: vbot-sandboxes
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "persistentvolumeclaims"]
+    verbs: ["create", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: vbot-machine-manager
+  namespace: vbot-sandboxes
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: vbot-machine-manager
+subjects:
+  - kind: ServiceAccount
+    name: vbot-controld
+    namespace: vbot-system
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: vbot-workspaces
+  namespace: vbot-sandboxes
+spec:
+  hard:
+    pods: "10"
+    persistentvolumeclaims: "20"
+    requests.storage: 100Gi
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: vbot-sandbox-isolation
+  namespace: vbot-sandboxes
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress: []
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: vbot-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: vbot-controld
+      ports:
+        - {protocol: TCP, port: 8787}
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 0.0.0.0/8
+              - 10.0.0.0/8
+              - 100.64.0.0/10
+              - 127.0.0.0/8
+              - 169.254.0.0/16
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 198.18.0.0/15
+              - 224.0.0.0/4
+              - 240.0.0.0/4
+      ports:
+        - {protocol: TCP, port: 443}
