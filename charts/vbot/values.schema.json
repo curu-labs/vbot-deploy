@@ -1,0 +1,272 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "images": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "controld": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[^ @\\s]+$"
+        },
+        "hub": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[^ @\\s]+$"
+        },
+        "machine": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[^ @\\s]+$"
+        },
+        "tag": {
+          "type": "string",
+          "pattern": "^$|^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$"
+        },
+        "pullPolicy": {
+          "enum": [
+            "IfNotPresent",
+            "Always",
+            "Never"
+          ]
+        }
+      },
+      "required": [
+        "controld",
+        "hub",
+        "machine",
+        "tag",
+        "pullPolicy"
+      ]
+    },
+    "imagePullSecrets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[^ @\\s]+$"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      }
+    },
+    "organization": {
+      "type": "string",
+      "minLength": 1
+    },
+    "existingSecret": {
+      "type": "string"
+    },
+    "modelSecret": {
+      "type": "string"
+    },
+    "auth": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "enum": [
+            "closed",
+            "local",
+            "oidc"
+          ]
+        },
+        "existingSecret": {
+          "type": "string"
+        },
+        "origin": {
+          "type": "string",
+          "pattern": "^$|^https?://[A-Za-z0-9.-]+(:[0-9]+)?$"
+        },
+        "issuer": {
+          "type": "string"
+        },
+        "providerName": {
+          "type": "string"
+        },
+        "userClaim": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "mode",
+        "existingSecret",
+        "origin",
+        "issuer",
+        "providerName",
+        "userClaim"
+      ]
+    },
+    "database": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "enum": [
+            "sqlite",
+            "postgres"
+          ]
+        },
+        "existingSecret": {
+          "type": "string"
+        },
+        "sqlite": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "existingClaim": {
+              "type": "string"
+            },
+            "storageClass": {
+              "type": "string"
+            },
+            "size": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[^ @\\s]+$"
+            }
+          },
+          "required": [
+            "existingClaim",
+            "storageClass",
+            "size"
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "existingSecret",
+        "sqlite"
+      ]
+    },
+    "service": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "annotations": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "port",
+        "annotations"
+      ]
+    },
+    "sandbox": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "namespace": {
+          "type": "string"
+        },
+        "createNamespace": {
+          "type": "boolean"
+        },
+        "storageClass": {
+          "type": "string"
+        },
+        "runtimeClass": {
+          "type": "string"
+        },
+        "readyTimeout": {
+          "type": "string",
+          "pattern": "^([0-9]+(ms|s|m|h))+$"
+        },
+        "idleTTL": {
+          "type": "string",
+          "pattern": "^([0-9]+(ms|s|m|h))+$"
+        },
+        "quota": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "pods": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "claims": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "storage": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[^ @\\s]+$"
+            }
+          },
+          "required": [
+            "pods",
+            "claims",
+            "storage"
+          ]
+        }
+      },
+      "required": [
+        "enabled",
+        "namespace",
+        "createNamespace",
+        "storageClass",
+        "runtimeClass",
+        "readyTimeout",
+        "idleTTL",
+        "quota"
+      ]
+    },
+    "resources": {
+      "type": "object"
+    },
+    "nodeSelector": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "tolerations": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "affinity": {
+      "type": "object"
+    },
+    "global": {
+      "type": "object"
+    }
+  },
+  "required": [
+    "images",
+    "imagePullSecrets",
+    "organization",
+    "existingSecret",
+    "modelSecret",
+    "auth",
+    "database",
+    "service",
+    "sandbox",
+    "resources",
+    "nodeSelector",
+    "tolerations",
+    "affinity"
+  ]
+}

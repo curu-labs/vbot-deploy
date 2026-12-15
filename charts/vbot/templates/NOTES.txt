@@ -1,0 +1,16 @@
+Wait for the control plane and forward its HTTP port to localhost.
+
+  kubectl -n {{ .Release.Namespace }} rollout status deployment/{{ include "vbot.fullname" . }}
+  kubectl -n {{ .Release.Namespace }} port-forward --address 127.0.0.1 svc/{{ include "vbot.fullname" . }} 18788:{{ .Values.service.port }}
+
+The workbench is at http://127.0.0.1:18788/ and administration is at http://127.0.0.1:18788/admin.
+{{ if eq .Values.auth.mode "closed" }}
+Sign-in is closed. Configure auth.mode and auth.existingSecret to enable access.
+{{ else if eq .Values.auth.mode "oidc" }}
+Use {{ .Values.auth.origin }} for OIDC sign-in.
+{{ end }}
+Back up your database and Secret {{ include "vbot.secret" . }} together.
+{{ if .Values.sandbox.enabled }}
+Runner Pods use the dedicated namespace {{ include "vbot.sandboxNamespace" . }}.
+Stop workspaces before uninstalling or disabling the sandbox.
+{{ end }}

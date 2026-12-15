@@ -1,0 +1,17 @@
+apiVersion: v2
+name: vbot
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+kubeVersion: ">=1.25.0-0"
+description: VBot control plane, web workbench, administration and optional persistent Kubernetes workspaces
+home: https://github.com/curu-labs/vbot-deploy
+sources:
+  - https://github.com/curu-labs/vbot-deploy
+  - https://github.com/curu-labs/vbot-controld
+  - https://github.com/curu-labs/vbot-app
+  - https://github.com/curu-labs/vbot-hub
+  - https://github.com/curu-labs/agent-core
+keywords: [vbot, agents, workspaces, mcp]
+annotations:
+  licenses: MIT
