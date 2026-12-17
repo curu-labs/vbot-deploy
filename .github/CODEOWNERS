@@ -2,5 +2,4 @@
 # 苏 owns the deploy stack and 吴 reviews it ahead of the operations hand-over. Where the
 # runner is built or installed, the agent-core version must match what 夏宇航 released.
 *                          @SYFNBNB @BigJinBigJin
-/images/machine.Dockerfile @SYFNBNB @BigJinBigJin @xyh-123
 /coder/                    @SYFNBNB @BigJinBigJin @xyh-123

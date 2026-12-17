@@ -16,7 +16,7 @@
 | [`versions.yaml`](versions.yaml) | 跨仓制品与内容标签单一清单（契约 C6：`vbot_runner`、`vbot_hub`、服务镜像版本） |
 | [`coder/`](coder/) | 嵌入既有 K8s Coder Workspace Terraform 模板的统一自启动模块 [`vcoder-runner.tf`](coder/vcoder-runner.tf)（`coder_script`，`run_on_start = true`） |
 | [`compose/`](compose/) | 单机自托管编排（PostgreSQL 双库隔离 + Redis 分库 + `provisionerd` + `vcoder-cloudd` + `controld`）及环境变量模板 [`.env.example`](compose/.env.example) |
-| [`images/`](images/) | 多阶段镜像构建文件：`controld.Dockerfile`（`cmd/controld`）、`vcoder-cloudd.Dockerfile`、`provisionerd.Dockerfile` 与 `machine.Dockerfile`（`vbot-runner` + `cmd/sandboxd`） |
+| [`images/`](images/) | 待迁回源码仓的镜像构建文件：`vcoder-cloudd.Dockerfile`（`vbot-controld`、`vbot-provisionerd`、`vbot-sandbox` 镜像已由 `curu-labs/vbot-controld` 构建发布） |
 | [`k8s/`](k8s/) | 多实例 Kubernetes 清单 [`vbot-stack.yaml`](k8s/vbot-stack.yaml)（双服务独立 Secret `vbot-controld-secrets` / `vcoder-cloud-secrets`、Kata RuntimeClass、持久化办公 PVC RBAC、HPA 与 `NetworkPolicy`） |
 
 ## 1. 在既有 K8s Coder 模板中接入 `vcoder-agentd` 自启动
@@ -36,35 +36,19 @@ module "vcoder_runner" {
 
 开发者首次在 VBot 桌面工作台 **「外部连接 → K8s Coder」** 填入个人 Coder Token 并执行一次性的 `~/.vcoder/cloud-runner.env` 配对命令后，每次 Coder Workspace 启动或从休眠唤醒时均自动后台拉起 `vcoder-agentd`，通过流式 SDK 驱动容器内预装的 `vcoder` CLI。
 
-## 2. 构建镜像（本地或私有镜像仓库）
+## 2. 容器镜像来源与版本锁定
 
-办公云电脑镜像中的 `vbot-runner` 直接消费纯 Rust 底层仓 [`curu-labs/agent-core`](https://github.com/curu-labs/agent-core) Releases 发布的静态二进制（含 `.sha256` 校验）。`VBOT_RUNNER_VERSION` 必须与 `versions.yaml`、`vbot-controld` CI 及 `vbot-app/crates/Cargo.toml` 锁定的版本一致。
+本仓默认直接消费各上游仓库发布至 GHCR 的预构建镜像（版本统一锁定在 [`versions.yaml`](versions.yaml)）：
+- `ghcr.io/curu-labs/vbot-controld`、`ghcr.io/curu-labs/vbot-provisionerd`、`ghcr.io/curu-labs/vbot-sandbox`：由 [`curu-labs/vbot-controld`](https://github.com/curu-labs/vbot-controld) 仓库统一构建并发布（其中 `vbot-sandbox` 集成了 `sandboxd`、`curu-labs/agent-core` 发布的静态 `vbot-runner` 与办公桌面运行时）。
+- `ghcr.io/curu-labs/vcoder-cloudd`：如需在本地或私有仓库自行构建，可使用本仓暂留的 `images/vcoder-cloudd.Dockerfile`：
 
 ```bash
-VBOT_CONTROLD_REF=main
 VCODER_CLOUD_REF=main
-VBOT_RUNNER_VERSION=v0.4.0
-
-docker build \
-  --build-arg VBOT_CONTROLD_REF=${VBOT_CONTROLD_REF} \
-  -t ghcr.io/curu-labs/vbot-controld:v0.4.0 \
-  -f images/controld.Dockerfile images
 
 docker build \
   --build-arg VCODER_CLOUD_REF=${VCODER_CLOUD_REF} \
   -t ghcr.io/curu-labs/vcoder-cloudd:v0.4.0 \
   -f images/vcoder-cloudd.Dockerfile images
-
-docker build \
-  --build-arg VBOT_CONTROLD_REF=${VBOT_CONTROLD_REF} \
-  -t ghcr.io/curu-labs/vbot-provisionerd:v0.4.0 \
-  -f images/provisionerd.Dockerfile images
-
-docker build \
-  --build-arg VBOT_RUNNER_VERSION=${VBOT_RUNNER_VERSION} \
-  --build-arg VBOT_CONTROLD_REF=${VBOT_CONTROLD_REF} \
-  -t ghcr.io/curu-labs/vbot-runner:v0.4.0 \
-  -f images/machine.Dockerfile images
 ```
 
 ## 3. 使用 Docker Compose 启动单机自托管栈

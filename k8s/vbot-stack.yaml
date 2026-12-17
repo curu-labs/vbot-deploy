@@ -254,7 +254,7 @@ spec:
             - "-sandbox-driver=k8s"
             - "-sandbox-k8s-ns=vbot-sandboxes"
             - "-sandbox-runtime-class=kata"
-            - "-sandbox-runner-image=ghcr.io/curu-labs/vbot-runner:v0.4.0"
+            - "-sandbox-runner-image=ghcr.io/curu-labs/vbot-sandbox:v0.4.0"
             - "-sandbox-ws-url=ws://vbot-controld.vbot-system.svc.cluster.local:8787/ws/runner"
             - "-hub-dir=/var/lib/vbot/hub/current"
             - "-hub-sync-interval=30s"

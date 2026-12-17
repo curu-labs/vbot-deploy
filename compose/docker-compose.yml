@@ -30,7 +30,7 @@ services:
     environment:
       PROVISIONER_TOKEN: ${PROVISIONER_TOKEN:?set PROVISIONER_TOKEN in .env}
       HOST_MACHINES_DIR: ${HOST_MACHINES_DIR:-/var/lib/vbot/machines}
-      VBOT_MACHINE_IMAGE: ${VBOT_MACHINE_IMAGE:-ghcr.io/curu-labs/vbot-runner:v0.4.0}
+      VBOT_MACHINE_IMAGE: ${VBOT_MACHINE_IMAGE:-ghcr.io/curu-labs/vbot-sandbox:v0.4.0}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - ${HOST_MACHINES_DIR:-/var/lib/vbot/machines}:${HOST_MACHINES_DIR:-/var/lib/vbot/machines}
@@ -112,7 +112,7 @@ services:
       VBOT_HUB_DIR: /var/lib/vbot/hub
       VBOT_HUB_SYNC_INTERVAL: ${VBOT_HUB_SYNC_INTERVAL:-30s}
       VBOT_SANDBOX_DRIVER: provisioner
-      VBOT_SANDBOX_IMAGE: ${VBOT_MACHINE_IMAGE:-ghcr.io/curu-labs/vbot-runner:v0.4.0}
+      VBOT_SANDBOX_IMAGE: ${VBOT_MACHINE_IMAGE:-ghcr.io/curu-labs/vbot-sandbox:v0.4.0}
       VBOT_PROVISIONER_URL: http://provisionerd:8795
       VBOT_PROVISIONER_TOKEN: ${PROVISIONER_TOKEN}
       VBOT_SANDBOX_WS_URL: ${VBOT_SANDBOX_WS_URL:-ws://host.docker.internal:8787/ws/runner}
