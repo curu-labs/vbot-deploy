@@ -30,11 +30,16 @@ existingSecret: ""
 modelSecret: ""
 
 auth:
-  # none | local | oidc
-  mode: none
-  # local requires keys: username, password
-  # oidc requires keys: client_id, client_secret (optional: admin_users)
+  # local | oidc
+  mode: local
+  # Optional pre-existing Secret:
+  #   local requires keys: username, password (takes precedence over auth.local.*)
+  #   oidc requires keys: client_id, client_secret (optional: admin_users)
   existingSecret: ""
+  local:
+    username: admin
+    # Required when auth.mode=local and auth.existingSecret is empty (min 6 chars).
+    password: ""
   allowedOrigins: ""
   oidc:
     issuer: ""

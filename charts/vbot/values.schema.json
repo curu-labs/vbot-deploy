@@ -37,8 +37,16 @@
       "additionalProperties": false,
       "required": ["mode"],
       "properties": {
-        "mode": { "type": "string", "enum": ["none", "local", "oidc"] },
+        "mode": { "type": "string", "enum": ["local", "oidc"] },
         "existingSecret": { "type": "string" },
+        "local": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "username": { "type": "string" },
+            "password": { "type": "string" }
+          }
+        },
         "allowedOrigins": { "type": "string" },
         "oidc": {
           "type": "object",

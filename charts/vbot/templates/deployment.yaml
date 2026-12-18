@@ -11,11 +11,19 @@
 {{- if and (eq .Values.database.type "postgres") (not .Values.database.existingSecret) }}
 {{- fail "database.existingSecret containing pg_dsn is required when database.type is postgres" }}
 {{- end }}
-{{- if and (ne $auth.mode "none") (not $auth.existingSecret) }}
-{{- fail "auth.existingSecret is required when auth.mode is local or oidc" }}
+{{- if eq $auth.mode "local" }}
+{{- if not $auth.existingSecret }}
+{{- if or (not ($auth.local.username | default "" | trim)) (not ($auth.local.password | default "")) }}
+{{- fail "auth.local.username and auth.local.password must be non-empty when auth.mode is local and auth.existingSecret is empty" }}
 {{- end }}
-{{- if and (eq $auth.mode "oidc") (not $auth.oidc.issuer) }}
+{{- end }}
+{{- else if eq $auth.mode "oidc" }}
+{{- if not $auth.existingSecret }}
+{{- fail "auth.existingSecret is required when auth.mode is oidc" }}
+{{- end }}
+{{- if not $auth.oidc.issuer }}
 {{- fail "auth.oidc.issuer is required when auth.mode is oidc" }}
+{{- end }}
 {{- end }}
 {{- if and .Values.redis.enabled (not .Values.redis.addr) }}
 {{- fail "redis.addr is required when redis.enabled is true" }}
@@ -161,12 +169,19 @@ spec:
               value: {{ . | quote }}
             {{- end }}
             {{- if eq $auth.mode "local" }}
+            {{- if $auth.existingSecret }}
             {{- range $key := list "username" "password" }}
             - name: VBOT_ADMIN_{{ upper $key }}
               valueFrom:
                 secretKeyRef:
                   name: {{ $auth.existingSecret | quote }}
                   key: {{ $key }}
+            {{- end }}
+            {{- else }}
+            - name: VBOT_ADMIN_USERNAME
+              value: {{ $auth.local.username | trim | quote }}
+            - name: VBOT_ADMIN_PASSWORD
+              value: {{ $auth.local.password | quote }}
             {{- end }}
             {{- else if eq $auth.mode "oidc" }}
             {{- with $auth.oidc.providerName }}

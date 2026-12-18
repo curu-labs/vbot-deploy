@@ -10,13 +10,14 @@ Official Helm Chart for deploying VBot's three-tier architecture:
 ```bash
 helm install vbot ./charts/vbot \
   --namespace vbot-system \
-  --create-namespace
+  --create-namespace \
+  --set auth.local.password='change-me-admin-password'
 ```
 
 By default:
 - Uses `ghcr.io/curu-labs/vbot-controld` (tag defaults to `Chart.appVersion`).
 - Stores state in a 5Gi SQLite PVC and generates independent random keys in `<release>-keys`.
-- Keeps `sandbox.enabled=false` and `auth.mode=none`.
+- Uses `auth.mode=local` with initial admin `auth.local.username=admin` (requires non-empty `auth.local.password` or `auth.existingSecret`) and keeps `sandbox.enabled=false`.
 
 ## Production Example (PostgreSQL + Redis + OIDC + `vbot-provisionerd` + `vbot-sandbox`)
 
@@ -53,7 +54,9 @@ helm upgrade --install vbot ./charts/vbot \
 | `keepResources` | `false` | Add `helm.sh/resource-policy: keep` to generated Secret, SQLite PVC, and sandbox Namespace |
 | `existingSecret` | `""` | Pre-existing Secret (`jwt_secret`, `vault_key`, `internal_secret`, `oidc_state_secret`, `provisioner_token`) |
 | `modelSecret` | `""` | Optional Secret (`llm_provider`, `llm_base_url`, `api_key`) |
-| `auth.mode` | `none` | `none`, `local`, or `oidc` (full enterprise IAM/OIDC overrides under `auth.oidc.*`) |
+| `auth.mode` | `local` | `local` or `oidc` (full enterprise IAM/OIDC overrides under `auth.oidc.*`) |
+| `auth.local.username` | `admin` | Initial local admin username (`VBOT_ADMIN_USERNAME`, used when `auth.mode=local` and `auth.existingSecret` is empty) |
+| `auth.local.password` | `""` | Initial local admin password (`VBOT_ADMIN_PASSWORD`, required non-empty when `auth.mode=local` and `auth.existingSecret` is empty) |
 | `database.type` | `sqlite` | `sqlite` or `postgres` |
 | `redis.enabled` | `false` | Enable Redis for multi-replica routing (`redis.prefix` defaults to `vbot:`) |
 | `provisionerd.*` | `ghcr.io/curu-labs/vbot-provisionerd` | Standalone sandbox provisioner Deployment/Service (enabled with `sandbox.enabled=true`) |

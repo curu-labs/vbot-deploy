@@ -41,12 +41,15 @@ jobs:
         with:
           version: v3.19.0
       - name: Helm lint
-        run: helm lint charts/vbot
+        run: helm lint charts/vbot --set auth.local.password=ci-test-password
       - name: Render common deployment profiles
         run: |
           set -euo pipefail
-          # 1. Default SQLite profile
-          helm template vbot charts/vbot --namespace vbot-system >/dev/null
+          # 1. Default SQLite profile (local admin via values)
+          default_rendered=$(helm template vbot charts/vbot --namespace vbot-system \
+            --set auth.local.password=ci-test-password)
+          echo "$default_rendered" | grep -q 'name: VBOT_ADMIN_USERNAME'
+          echo "$default_rendered" | grep -q 'name: VBOT_ADMIN_PASSWORD'
           # 2. PostgreSQL + Redis + OIDC + Provisionerd + Sandbox + HTTPRoute profile
           rendered=$(helm template vbot charts/vbot --namespace vbot-system \
             --set replicaCount=2 \
