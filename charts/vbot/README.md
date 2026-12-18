@@ -49,8 +49,10 @@ helm upgrade --install vbot ./charts/vbot \
 
 | Parameter | Default | Description |
 | :--- | :--- | :--- |
+| `global.imageRegistry` | `""` | Global image registry/prefix override for all VBot images (e.g. `harbor.internal/my-team` or `ghcr.m.daocloud.io/curu-labs`) |
 | `replicaCount` | `1` | `vbot-controld` replicas (`sqlite` enforces `1`; `>1` requires `redis.enabled=true`) |
-| `image.repository` | `ghcr.io/curu-labs/vbot-controld` | Control plane image |
+| `image.registry` | `ghcr.io/curu-labs` | Control plane image registry/prefix (overridden by `global.imageRegistry`) |
+| `image.repository` | `vbot-controld` | Control plane image name |
 | `keepResources` | `false` | Add `helm.sh/resource-policy: keep` to generated Secret, SQLite PVC, and sandbox Namespace |
 | `existingSecret` | `""` | Pre-existing Secret (`jwt_secret`, `vault_key`, `internal_secret`, `oidc_state_secret`, `provisioner_token`) |
 | `modelSecret` | `""` | Optional Secret (`llm_provider`, `llm_base_url`, `api_key`) |
@@ -59,9 +61,9 @@ helm upgrade --install vbot ./charts/vbot \
 | `auth.local.password` | `""` | Initial local admin password (`VBOT_ADMIN_PASSWORD`, required non-empty when `auth.mode=local` and `auth.existingSecret` is empty) |
 | `database.type` | `sqlite` | `sqlite` or `postgres` |
 | `redis.enabled` | `false` | Enable Redis for multi-replica routing (`redis.prefix` defaults to `vbot:`) |
-| `provisionerd.*` | `ghcr.io/curu-labs/vbot-provisionerd` | Standalone sandbox provisioner Deployment/Service (enabled with `sandbox.enabled=true`) |
+| `provisionerd.image.*` | `ghcr.io/curu-labs` / `vbot-provisionerd` | Standalone sandbox provisioner image (enabled with `sandbox.enabled=true`) |
 | `sandbox.enabled` | `false` | Deploy `vbot-provisionerd`, sandbox namespace, RBAC, optional ResourceQuota & NetworkPolicy |
-| `sandbox.image.repository` | `ghcr.io/curu-labs/vbot-sandbox` | Per-user sandbox workspace image |
+| `sandbox.image.*` | `ghcr.io/curu-labs` / `vbot-sandbox` | Per-user sandbox workspace image |
 | `sandbox.networkPolicy.extraEgress` | `[]` | Extra NetworkPolicy egress rules (e.g. internal LLM gateway / Git / package mirrors) |
 | `vcoderCloud.enabled` | `false` | Optional integration with external `vcoder-cloudd` & K8s Coder |
 | `httpRoute.enabled` | `false` | Expose `vbot-controld` via Gateway API `HTTPRoute` (recommended) |

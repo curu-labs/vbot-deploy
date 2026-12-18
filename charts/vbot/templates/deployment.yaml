@@ -1,5 +1,3 @@
-{{- $tag := default .Chart.AppVersion .Values.image.tag }}
-{{- $sandboxTag := default .Chart.AppVersion .Values.sandbox.image.tag }}
 {{- $auth := .Values.auth }}
 {{- $isSQLite := eq .Values.database.type "sqlite" }}
 {{- if and $isSQLite (gt (int .Values.replicaCount) 1) }}
@@ -85,7 +83,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: controld
-          image: {{ printf "%s:%s" .Values.image.repository $tag | quote }}
+          image: {{ include "vbot.image" (dict "root" . "image" .Values.image) | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           securityContext:
             {{- include "vbot.security" . | nindent 12 }}
@@ -94,7 +92,7 @@ spec:
             {{- if .Values.sandbox.enabled }}
             - "-sandbox-driver=provisioner"
             - "-provisioner-url=http://{{ include "vbot.provisionerdFullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.provisionerd.service.port }}"
-            - {{ printf "-sandbox-runner-image=%s:%s" .Values.sandbox.image.repository $sandboxTag | quote }}
+            - {{ printf "-sandbox-runner-image=%s" (include "vbot.image" (dict "root" . "image" .Values.sandbox.image)) | quote }}
             - "-sandbox-ws-url=ws://{{ include "vbot.fullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.service.port }}/ws/runner"
             - {{ printf "-sandbox-idle-ttl=%s" .Values.sandbox.idleTTL | quote }}
             - {{ printf "-sandbox-ready-timeout=%s" .Values.sandbox.readyTimeout | quote }}
