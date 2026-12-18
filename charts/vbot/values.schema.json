@@ -3,7 +3,12 @@
   "type": "object",
   "additionalProperties": false,
   "properties": {
-    "global": { "type": "object" },
+    "global": {
+      "type": "object",
+      "properties": {
+        "imageRegistry": { "type": "string" }
+      }
+    },
     "fullnameOverride": { "type": "string" },
     "replicaCount": {
       "type": "integer",
@@ -14,6 +19,7 @@
       "additionalProperties": false,
       "required": ["repository", "pullPolicy"],
       "properties": {
+        "registry": { "type": "string" },
         "repository": { "type": "string", "minLength": 1 },
         "tag": { "type": "string" },
         "pullPolicy": { "type": "string", "enum": ["Always", "IfNotPresent", "Never"] }
@@ -109,6 +115,7 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
+            "registry": { "type": "string" },
             "repository": { "type": "string", "minLength": 1 },
             "tag": { "type": "string" },
             "pullPolicy": { "type": "string", "enum": ["Always", "IfNotPresent", "Never"] }
@@ -136,6 +143,7 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
+            "registry": { "type": "string" },
             "repository": { "type": "string", "minLength": 1 },
             "tag": { "type": "string" },
             "pullPolicy": { "type": "string", "enum": ["Always", "IfNotPresent", "Never"] }

@@ -1,7 +1,5 @@
 {{- if .Values.sandbox.enabled }}
 {{- $name := include "vbot.provisionerdFullname" . }}
-{{- $provTag := default .Chart.AppVersion .Values.provisionerd.image.tag }}
-{{- $sandboxTag := default .Chart.AppVersion .Values.sandbox.image.tag }}
 {{- $sandboxNS := include "vbot.sandboxNamespace" . }}
 apiVersion: v1
 kind: ServiceAccount
@@ -70,7 +68,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: provisionerd
-          image: {{ printf "%s:%s" .Values.provisionerd.image.repository $provTag | quote }}
+          image: {{ include "vbot.image" (dict "root" . "image" .Values.provisionerd.image) | quote }}
           imagePullPolicy: {{ .Values.provisionerd.image.pullPolicy }}
           securityContext:
             {{- include "vbot.security" . | nindent 12 }}
@@ -88,7 +86,7 @@ spec:
                   name: {{ include "vbot.secret" . | quote }}
                   key: provisioner_token
             - name: VBOT_MACHINE_IMAGE
-              value: {{ printf "%s:%s" .Values.sandbox.image.repository $sandboxTag | quote }}
+              value: {{ include "vbot.image" (dict "root" . "image" .Values.sandbox.image) | quote }}
             - name: SANDBOX_K8S_NS
               value: {{ $sandboxNS | quote }}
             - name: SANDBOX_IMAGE_PULL_POLICY

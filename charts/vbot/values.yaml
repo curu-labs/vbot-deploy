@@ -4,6 +4,11 @@
 #   2. vbot-provisionerd (internal sandbox provisioner, owns sandbox NS RBAC)
 #   3. vbot-sandbox      (per-user sandbox Pod + PVC named vbot-sandbox-<username>-<userid>)
 
+global:
+  # Override the image registry/prefix for all VBot images
+  # (e.g. "harbor.internal/my-team" or "ghcr.m.daocloud.io/curu-labs").
+  imageRegistry: ""
+
 fullnameOverride: ""
 
 # SQLite mode enforces a single replica with Recreate strategy.
@@ -11,7 +16,8 @@ fullnameOverride: ""
 replicaCount: 1
 
 image:
-  repository: ghcr.io/curu-labs/vbot-controld
+  registry: ghcr.io/curu-labs
+  repository: vbot-controld
   # Defaults to Chart.appVersion when empty.
   tag: ""
   pullPolicy: IfNotPresent
@@ -80,7 +86,8 @@ redis:
 provisionerd:
   replicaCount: 1
   image:
-    repository: ghcr.io/curu-labs/vbot-provisionerd
+    registry: ghcr.io/curu-labs
+    repository: vbot-provisionerd
     # Defaults to Chart.appVersion when empty.
     tag: ""
     pullPolicy: IfNotPresent
@@ -100,7 +107,8 @@ provisionerd:
 sandbox:
   enabled: false
   image:
-    repository: ghcr.io/curu-labs/vbot-sandbox
+    registry: ghcr.io/curu-labs
+    repository: vbot-sandbox
     # Defaults to Chart.appVersion when empty.
     tag: ""
     pullPolicy: IfNotPresent

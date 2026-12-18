@@ -72,3 +72,18 @@ readOnlyRootFilesystem: true
 capabilities:
   drop: ["ALL"]
 {{- end -}}
+
+{{- define "vbot.image" -}}
+{{- $globalRegistry := "" -}}
+{{- if .root.Values.global -}}
+{{- $globalRegistry = .root.Values.global.imageRegistry | default "" -}}
+{{- end -}}
+{{- $registry := ($globalRegistry | default .image.registry | default "") | trimSuffix "/" -}}
+{{- $repository := .image.repository | trimPrefix "/" -}}
+{{- $tag := default .root.Chart.AppVersion .image.tag -}}
+{{- if $registry -}}
+{{- printf "%s/%s:%s" $registry $repository $tag -}}
+{{- else -}}
+{{- printf "%s:%s" $repository $tag -}}
+{{- end -}}
+{{- end -}}
