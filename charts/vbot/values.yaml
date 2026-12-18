@@ -1,0 +1,176 @@
+# Default values for vbot.
+# Three-tier architecture:
+#   1. vbot-controld     (control plane / frontend traffic, zero K8s RBAC)
+#   2. vbot-provisionerd (internal sandbox provisioner, owns sandbox NS RBAC)
+#   3. vbot-sandbox      (per-user sandbox Pod + PVC named vbot-sandbox-<username>-<userid>)
+
+fullnameOverride: ""
+
+# SQLite mode enforces a single replica with Recreate strategy.
+# Multi-replica deployments require database.type=postgres and redis.enabled=true.
+replicaCount: 1
+
+image:
+  repository: ghcr.io/curu-labs/vbot-controld
+  # Defaults to Chart.appVersion when empty.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+# Retain generated Secret, SQLite PVC, and sandbox Namespace across `helm uninstall` when true.
+keepResources: false
+
+# Optional pre-existing Secret with keys:
+# jwt_secret, vault_key, internal_secret, oidc_state_secret, provisioner_token (when sandbox.enabled=true).
+# When empty, Helm generates independent random keys on install and preserves them across upgrades.
+existingSecret: ""
+
+# Optional pre-existing Secret with keys: llm_provider, llm_base_url, api_key.
+modelSecret: ""
+
+auth:
+  # none | local | oidc
+  mode: none
+  # local requires keys: username, password
+  # oidc requires keys: client_id, client_secret (optional: admin_users)
+  existingSecret: ""
+  allowedOrigins: ""
+  oidc:
+    issuer: ""
+    redirectUrl: ""
+    providerName: Enterprise SSO
+    authUrl: ""
+    tokenUrl: ""
+    userinfoUrl: ""
+    jwksUrl: ""
+    scopes: ""
+    tokenAuthMethod: ""
+    tokenBodyFormat: ""
+    userClaim: sub
+    deptClaim: ""
+    disablePkce: false
+    skipIssuerCheck: false
+    skipAudCheck: false
+    caCert: ""
+
+database:
+  # sqlite | postgres
+  type: sqlite
+  # Required for postgres: Secret containing key `pg_dsn`.
+  existingSecret: ""
+  sqlite:
+    existingClaim: ""
+    storageClass: ""
+    size: 5Gi
+
+redis:
+  enabled: false
+  addr: ""
+  prefix: "vbot:"
+  # Optional Secret containing key `redis_pass`.
+  existingSecret: ""
+
+# Standalone vbot-provisionerd service (deployed when sandbox.enabled=true).
+provisionerd:
+  replicaCount: 1
+  image:
+    repository: ghcr.io/curu-labs/vbot-provisionerd
+    # Defaults to Chart.appVersion when empty.
+    tag: ""
+    pullPolicy: IfNotPresent
+  service:
+    port: 8795
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+sandbox:
+  enabled: false
+  image:
+    repository: ghcr.io/curu-labs/vbot-sandbox
+    # Defaults to Chart.appVersion when empty.
+    tag: ""
+    pullPolicy: IfNotPresent
+  # ImagePullSecret names residing in the sandbox namespace (for private registries).
+  imagePullSecrets: []
+  # Dedicated namespace separate from the control plane release namespace.
+  # Defaults to <release-namespace>-<release-name>-sandboxes.
+  namespace: ""
+  createNamespace: true
+  # Pod Security Admission level on the sandbox namespace: restricted | baseline | "" (disabled).
+  podSecurity: restricted
+  runtimeClass: ""
+  storageClass: ""
+  pvcSize: 5Gi
+  idleTTL: 30m
+  readyTimeout: 90s
+  cpuRequest: 250m
+  memoryRequest: 512Mi
+  ephemeralStorage: 10Gi
+  nodeSelector: {}
+  tolerations: []
+  quota:
+    enabled: true
+    pods: 10
+    claims: 20
+    storage: 100Gi
+  networkPolicy:
+    enabled: true
+    dnsPodSelector:
+      k8s-app: kube-dns
+    # Additional egress rules appended to the sandbox NetworkPolicy (e.g. internal LLM gateway / Git / package mirrors).
+    extraEgress: []
+
+# Optional integration with external vcoder-cloudd & K8s Coder control plane.
+vcoderCloud:
+  enabled: false
+  url: ""
+  coderUrl: ""
+  # Secret containing key `vcoder_service_token`.
+  existingSecret: ""
+
+service:
+  type: ClusterIP
+  port: 8787
+  annotations: {}
+
+# Gateway API HTTPRoute (recommended for modern clusters).
+httpRoute:
+  enabled: false
+  annotations: {}
+  parentRefs: []
+  hostnames: []
+  # Optional custom rules; defaults to PathPrefix `/` routed to vbot-controld Service.
+  rules: []
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts: []
+  tls: []
+
+# Additional environment variables passed directly to vbot-controld.
+extraEnv: []
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 192Mi
+  limits:
+    cpu: "2"
+    memory: 1Gi
+
+podAnnotations: {}
+podLabels: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}

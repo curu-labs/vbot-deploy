@@ -1,0 +1,133 @@
+{{- if .Values.sandbox.enabled }}
+{{- $namespace := include "vbot.sandboxNamespace" . }}
+{{- $provName := include "vbot.provisionerdFullname" . }}
+{{- if eq $namespace .Release.Namespace }}
+{{- fail "sandbox.namespace must be a dedicated namespace separate from the control plane" }}
+{{- end }}
+{{- if .Values.sandbox.createNamespace }}
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ $namespace }}
+  {{- if .Values.keepResources }}
+  annotations:
+    helm.sh/resource-policy: keep
+  {{- end }}
+  labels:
+    {{- include "vbot.sandboxLabels" . | nindent 4 }}
+    {{- with .Values.sandbox.podSecurity }}
+    pod-security.kubernetes.io/enforce: {{ . }}
+    pod-security.kubernetes.io/audit: {{ . }}
+    pod-security.kubernetes.io/warn: {{ . }}
+    {{- end }}
+---
+{{- end }}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $provName }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "vbot.sandboxLabels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "persistentvolumeclaims"]
+    verbs: ["get", "list", "watch", "create", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $provName }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "vbot.sandboxLabels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $provName }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $provName }}
+    namespace: {{ .Release.Namespace }}
+{{- if .Values.sandbox.quota.enabled }}
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: {{ $provName }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "vbot.sandboxLabels" . | nindent 4 }}
+spec:
+  hard:
+    pods: {{ .Values.sandbox.quota.pods | quote }}
+    persistentvolumeclaims: {{ .Values.sandbox.quota.claims | quote }}
+    requests.storage: {{ .Values.sandbox.quota.storage | quote }}
+{{- end }}
+{{- if .Values.sandbox.networkPolicy.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $provName }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "vbot.sandboxLabels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: vbot-sandbox-vm
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress: []
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              {{- toYaml .Values.sandbox.networkPolicy.dnsPodSelector | nindent 14 }}
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Release.Namespace | quote }}
+          podSelector:
+            matchLabels:
+              {{- include "vbot.selectorLabels" . | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: 8787
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 0.0.0.0/8
+              - 10.0.0.0/8
+              - 100.64.0.0/10
+              - 127.0.0.0/8
+              - 169.254.0.0/16
+              - 172.16.0.0/12
+              - 192.0.0.0/24
+              - 192.0.2.0/24
+              - 192.88.99.0/24
+              - 192.168.0.0/16
+              - 198.18.0.0/15
+              - 198.51.100.0/24
+              - 203.0.113.0/24
+              - 224.0.0.0/4
+              - 240.0.0.0/4
+      ports:
+        - protocol: TCP
+          port: 443
+    {{- with .Values.sandbox.networkPolicy.extraEgress }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+{{- end }}
+{{- end }}

@@ -1,0 +1,79 @@
+name: Validate VBot Helm Chart
+
+on:
+  pull_request:
+    paths:
+      - charts/vbot/**
+      - versions.yaml
+      - .github/workflows/chart-ci.yml
+  push:
+    branches: [main]
+    paths:
+      - charts/vbot/**
+      - versions.yaml
+      - .github/workflows/chart-ci.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  chart:
+    name: Lint, Render & Package Chart
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify version alignment with versions.yaml
+        run: |
+          python3 -c '
+          import yaml
+          with open("versions.yaml", encoding="utf-8") as f:
+              v = yaml.safe_load(f)
+          with open("charts/vbot/Chart.yaml", encoding="utf-8") as f:
+              c = yaml.safe_load(f)
+          expected_app = v["artifacts"]["images"]["vbot_controld"].rsplit(":", 1)[1]
+          app_ver = c["appVersion"]
+          assert app_ver == expected_app, f"Chart.appVersion {app_ver} != {expected_app}"
+          print(f"Chart version aligned: appVersion={expected_app}")
+          '
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.19.0
+      - name: Helm lint
+        run: helm lint charts/vbot
+      - name: Render common deployment profiles
+        run: |
+          set -euo pipefail
+          # 1. Default SQLite profile
+          helm template vbot charts/vbot --namespace vbot-system >/dev/null
+          # 2. PostgreSQL + Redis + OIDC + Provisionerd + Sandbox + HTTPRoute profile
+          rendered=$(helm template vbot charts/vbot --namespace vbot-system \
+            --set replicaCount=2 \
+            --set existingSecret=vbot-keys \
+            --set database.type=postgres \
+            --set database.existingSecret=vbot-pg \
+            --set redis.enabled=true \
+            --set redis.addr=redis:6379 \
+            --set auth.mode=oidc \
+            --set auth.existingSecret=vbot-oidc \
+            --set auth.oidc.issuer=https://sso.example.com \
+            --set sandbox.enabled=true \
+            --set sandbox.runtimeClass=kata \
+            --set httpRoute.enabled=true \
+            --set 'httpRoute.parentRefs[0].name=shared-gateway' \
+            --set 'httpRoute.hostnames[0]=vbot.example.com')
+          echo "$rendered" | grep -q 'kind: HTTPRoute'
+          echo "$rendered" | grep -q 'ghcr.io/curu-labs/vbot-provisionerd:'
+          echo "$rendered" | grep -q 'ghcr.io/curu-labs/vbot-sandbox:'
+          echo "$rendered" | grep -q -- '-sandbox-driver=provisioner'
+          echo "$rendered" | grep -q 'VBOT_POD_PEER_URL'
+          # 3. Local admin auth + legacy Ingress
+          helm template vbot charts/vbot --namespace vbot-system \
+            --set auth.mode=local \
+            --set auth.existingSecret=vbot-admin \
+            --set ingress.enabled=true \
+            --set 'ingress.hosts[0].host=vbot.example.com' \
+            --set 'ingress.hosts[0].paths[0].path=/' >/dev/null
+      - name: Package chart
+        run: helm package charts/vbot --destination "$RUNNER_TEMP"

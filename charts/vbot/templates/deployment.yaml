@@ -1,0 +1,297 @@
+{{- $tag := default .Chart.AppVersion .Values.image.tag }}
+{{- $sandboxTag := default .Chart.AppVersion .Values.sandbox.image.tag }}
+{{- $auth := .Values.auth }}
+{{- $isSQLite := eq .Values.database.type "sqlite" }}
+{{- if and $isSQLite (gt (int .Values.replicaCount) 1) }}
+{{- fail "replicaCount must be 1 when database.type is sqlite; switch to postgres for multiple replicas" }}
+{{- end }}
+{{- if and (gt (int .Values.replicaCount) 1) (not .Values.redis.enabled) }}
+{{- fail "redis.enabled must be true when replicaCount > 1 for cross-replica routing" }}
+{{- end }}
+{{- if and (eq .Values.database.type "postgres") (not .Values.database.existingSecret) }}
+{{- fail "database.existingSecret containing pg_dsn is required when database.type is postgres" }}
+{{- end }}
+{{- if and (ne $auth.mode "none") (not $auth.existingSecret) }}
+{{- fail "auth.existingSecret is required when auth.mode is local or oidc" }}
+{{- end }}
+{{- if and (eq $auth.mode "oidc") (not $auth.oidc.issuer) }}
+{{- fail "auth.oidc.issuer is required when auth.mode is oidc" }}
+{{- end }}
+{{- if and .Values.redis.enabled (not .Values.redis.addr) }}
+{{- fail "redis.addr is required when redis.enabled is true" }}
+{{- end }}
+{{- if and .Values.vcoderCloud.enabled (or (not .Values.vcoderCloud.url) (not .Values.vcoderCloud.existingSecret)) }}
+{{- fail "vcoderCloud.url and vcoderCloud.existingSecret are required when vcoderCloud.enabled is true" }}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "vbot.fullname" . }}
+  labels:
+    {{- include "vbot.labels" . | nindent 4 }}
+spec:
+  replicas: {{ if $isSQLite }}1{{ else }}{{ .Values.replicaCount }}{{ end }}
+  {{- if $isSQLite }}
+  strategy:
+    type: Recreate
+  {{- end }}
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      {{- include "vbot.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "vbot.labels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: controld
+          image: {{ printf "%s:%s" .Values.image.repository $tag | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- include "vbot.security" . | nindent 12 }}
+          args:
+            - "-addr=:8787"
+            {{- if .Values.sandbox.enabled }}
+            - "-sandbox-driver=provisioner"
+            - "-provisioner-url=http://{{ include "vbot.provisionerdFullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.provisionerd.service.port }}"
+            - {{ printf "-sandbox-runner-image=%s:%s" .Values.sandbox.image.repository $sandboxTag | quote }}
+            - "-sandbox-ws-url=ws://{{ include "vbot.fullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.service.port }}/ws/runner"
+            - {{ printf "-sandbox-idle-ttl=%s" .Values.sandbox.idleTTL | quote }}
+            - {{ printf "-sandbox-ready-timeout=%s" .Values.sandbox.readyTimeout | quote }}
+            {{- else }}
+            - "-sandbox-driver=none"
+            {{- end }}
+          ports:
+            - name: http
+              containerPort: 8787
+          env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+            - name: VBOT_POD_PEER_URL
+              value: "http://$(POD_IP):8787"
+            {{- range $key := list "jwt_secret" "vault_key" "internal_secret" "oidc_state_secret" }}
+            - name: VBOT_{{ upper $key }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "vbot.secret" $ | quote }}
+                  key: {{ $key }}
+            {{- end }}
+            {{- if .Values.sandbox.enabled }}
+            - name: VBOT_PROVISIONER_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "vbot.secret" . | quote }}
+                  key: provisioner_token
+            {{- end }}
+            {{- if eq .Values.database.type "postgres" }}
+            - name: VBOT_PG_DSN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.database.existingSecret | quote }}
+                  key: pg_dsn
+            {{- else }}
+            - name: VBOT_DB_PATH
+              value: /var/lib/vbot/data/controld.sqlite
+            {{- end }}
+            {{- if .Values.redis.enabled }}
+            - name: VBOT_REDIS_ADDR
+              value: {{ .Values.redis.addr | quote }}
+            {{- with .Values.redis.prefix }}
+            - name: VBOT_REDIS_PREFIX
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.redis.existingSecret }}
+            - name: VBOT_REDIS_PASS
+              valueFrom:
+                secretKeyRef:
+                  name: {{ . | quote }}
+                  key: redis_pass
+            {{- end }}
+            {{- end }}
+            {{- with .Values.modelSecret }}
+            {{- range $key := list "llm_provider" "llm_base_url" "api_key" }}
+            - name: VBOT_{{ upper $key }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $.Values.modelSecret | quote }}
+                  key: {{ $key }}
+                  optional: true
+            {{- end }}
+            {{- end }}
+            {{- with $auth.allowedOrigins }}
+            - name: VBOT_ALLOWED_ORIGINS
+              value: {{ . | quote }}
+            {{- end }}
+            {{- if eq $auth.mode "local" }}
+            {{- range $key := list "username" "password" }}
+            - name: VBOT_ADMIN_{{ upper $key }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $auth.existingSecret | quote }}
+                  key: {{ $key }}
+            {{- end }}
+            {{- else if eq $auth.mode "oidc" }}
+            {{- with $auth.oidc.providerName }}
+            - name: VBOT_OIDC_PROVIDER_NAME
+              value: {{ . | quote }}
+            {{- end }}
+            - name: VBOT_OIDC_ISSUER
+              value: {{ $auth.oidc.issuer | quote }}
+            {{- with $auth.oidc.redirectUrl }}
+            - name: VBOT_OIDC_REDIRECT_URL
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with $auth.oidc.authUrl }}
+            - name: VBOT_OIDC_AUTH_URL
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with $auth.oidc.tokenUrl }}
+            - name: VBOT_OIDC_TOKEN_URL
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with $auth.oidc.userinfoUrl }}
+            - name: VBOT_OIDC_USERINFO_URL
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with $auth.oidc.jwksUrl }}
+            - name: VBOT_OIDC_JWKS_URL
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with $auth.oidc.scopes }}
+            - name: VBOT_OIDC_SCOPES
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with $auth.oidc.tokenAuthMethod }}
+            - name: VBOT_OIDC_TOKEN_AUTH_METHOD
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with $auth.oidc.tokenBodyFormat }}
+            - name: VBOT_OIDC_TOKEN_BODY_FORMAT
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with $auth.oidc.userClaim }}
+            - name: VBOT_OIDC_USER_CLAIM
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with $auth.oidc.deptClaim }}
+            - name: VBOT_OIDC_DEPT_CLAIM
+              value: {{ . | quote }}
+            {{- end }}
+            {{- if $auth.oidc.disablePkce }}
+            - name: VBOT_OIDC_DISABLE_PKCE
+              value: "true"
+            {{- end }}
+            {{- if $auth.oidc.skipIssuerCheck }}
+            - name: VBOT_OIDC_SKIP_ISSUER_CHECK
+              value: "true"
+            {{- end }}
+            {{- if $auth.oidc.skipAudCheck }}
+            - name: VBOT_OIDC_SKIP_AUD_CHECK
+              value: "true"
+            {{- end }}
+            {{- with $auth.oidc.caCert }}
+            - name: VBOT_OIDC_CA_CERT
+              value: {{ . | quote }}
+            {{- end }}
+            {{- range $key := list "client_id" "client_secret" }}
+            - name: VBOT_OIDC_{{ upper $key }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $auth.existingSecret | quote }}
+                  key: {{ $key }}
+            {{- end }}
+            - name: VBOT_ADMIN_USERS
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $auth.existingSecret | quote }}
+                  key: admin_users
+                  optional: true
+            {{- end }}
+            {{- if .Values.vcoderCloud.enabled }}
+            - name: VBOT_VCODER_CLOUD_URL
+              value: {{ .Values.vcoderCloud.url | quote }}
+            - name: VBOT_VCODER_SERVICE_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.vcoderCloud.existingSecret | quote }}
+                  key: vcoder_service_token
+            {{- with .Values.vcoderCloud.coderUrl }}
+            - name: VBOT_CODER_URL
+              value: {{ . | quote }}
+            {{- end }}
+            {{- end }}
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 3
+            failureThreshold: 40
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 15
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: temp
+              mountPath: /tmp
+            {{- if $isSQLite }}
+            - name: data
+              mountPath: /var/lib/vbot/data
+            {{- end }}
+      volumes:
+        - name: temp
+          emptyDir:
+            sizeLimit: 512Mi
+        {{- if $isSQLite }}
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ include "vbot.claim" . | quote }}
+        {{- end }}

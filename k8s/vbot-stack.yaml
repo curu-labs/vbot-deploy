@@ -9,17 +9,12 @@ kind: Namespace
 metadata:
   name: vbot-sandboxes
 ---
-apiVersion: node.k8s.io/v1
-kind: RuntimeClass
-metadata:
-  name: kata
-handler: kata
----
 apiVersion: v1
 kind: ServiceAccount
 metadata:
-  name: vbot-controld
+  name: vbot-provisionerd
   namespace: vbot-system
+automountServiceAccountToken: false
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
@@ -29,21 +24,93 @@ metadata:
 rules:
   - apiGroups: [""]
     resources: ["pods", "persistentvolumeclaims"]
-    verbs: ["create", "get", "list", "delete"]
+    verbs: ["create", "get", "list", "watch", "delete"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
-  name: vbot-controld-sandbox-provisioner
+  name: vbot-provisionerd-sandbox-provisioner
   namespace: vbot-sandboxes
 subjects:
   - kind: ServiceAccount
-    name: vbot-controld
+    name: vbot-provisionerd
     namespace: vbot-system
 roleRef:
   kind: Role
   name: vbot-sandbox-provisioner
   apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vbot-provisionerd
+  namespace: vbot-system
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: vbot-provisionerd
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: vbot-provisionerd
+    spec:
+      serviceAccountName: vbot-provisionerd
+      automountServiceAccountToken: true
+      containers:
+        - name: vbot-provisionerd
+          image: ghcr.io/curu-labs/vbot-provisionerd:v0.4.0
+          env:
+            - name: PROVISIONER_ADDR
+              value: ":8795"
+            - name: PROVISIONER_DRIVER
+              value: "k8s"
+            - name: PROVISIONER_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: vbot-controld-secrets
+                  key: provisioner_token
+            - name: VBOT_MACHINE_IMAGE
+              value: "ghcr.io/curu-labs/vbot-sandbox:v0.4.0"
+            - name: SANDBOX_K8S_NS
+              value: "vbot-sandboxes"
+            # Optional: set to "kata" or "gvisor" on clusters with a matching RuntimeClass.
+            - name: SANDBOX_RUNTIME_CLASS
+              value: ""
+            - name: SANDBOX_PVC_SIZE
+              value: "5Gi"
+          ports:
+            - name: http
+              containerPort: 8795
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "500m"
+              memory: "256Mi"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vbot-provisionerd
+  namespace: vbot-system
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: vbot-provisionerd
+  ports:
+    - name: http
+      port: 8795
+      targetPort: http
 ---
 # Restrict Lightweight Office VM Pods from accessing K8s metadata or internal RFC1918/CGNAT ranges
 apiVersion: networking.k8s.io/v1
@@ -226,39 +293,23 @@ spec:
       labels:
         app.kubernetes.io/name: vbot-controld
     spec:
-      serviceAccountName: vbot-controld
-      initContainers:
-        - name: hub-git-init
-          image: registry.k8s.io/git-sync/git-sync:v4.2.4
-          env:
-            - name: GITSYNC_REPO
-              value: "https://github.com/curu-labs/vbot-hub.git"
-            - name: GITSYNC_REF
-              value: "v0.2.0"
-            - name: GITSYNC_ROOT
-              value: "/var/lib/vbot/hub"
-            - name: GITSYNC_LINK
-              value: "current"
-            - name: GITSYNC_ONE_TIME
-              value: "true"
-            - name: GITSYNC_DEPTH
-              value: "1"
-          volumeMounts:
-            - name: vbot-hub-vol
-              mountPath: /var/lib/vbot/hub
+      automountServiceAccountToken: false
       containers:
         - name: vbot-controld
           image: ghcr.io/curu-labs/vbot-controld:v0.4.0
           args:
             - "-addr=:8787"
-            - "-sandbox-driver=k8s"
-            - "-sandbox-k8s-ns=vbot-sandboxes"
-            - "-sandbox-runtime-class=kata"
+            - "-sandbox-driver=provisioner"
+            - "-provisioner-url=http://vbot-provisionerd.vbot-system.svc.cluster.local:8795"
             - "-sandbox-runner-image=ghcr.io/curu-labs/vbot-sandbox:v0.4.0"
             - "-sandbox-ws-url=ws://vbot-controld.vbot-system.svc.cluster.local:8787/ws/runner"
-            - "-hub-dir=/var/lib/vbot/hub/current"
-            - "-hub-sync-interval=30s"
+            - "-sandbox-ready-timeout=90s"
           env:
+            - name: VBOT_PROVISIONER_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: vbot-controld-secrets
+                  key: provisioner_token
             - name: POD_NAME
               valueFrom:
                 fieldRef:
@@ -450,13 +501,6 @@ spec:
             limits:
               cpu: "2000m"
               memory: "2Gi"
-          volumeMounts:
-            - name: vbot-hub-vol
-              mountPath: /var/lib/vbot/hub
-              readOnly: true
-      volumes:
-        - name: vbot-hub-vol
-          emptyDir: {}
 ---
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
