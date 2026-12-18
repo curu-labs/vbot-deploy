@@ -1,9 +1,9 @@
 # VBot & VCoder Cloud Deploy
 
 [![Validate Deployment Manifests](https://github.com/curu-labs/vbot-deploy/actions/workflows/ci.yml/badge.svg)](https://github.com/curu-labs/vbot-deploy/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![License: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/License-PolyForm_Noncommercial_1.0.0-blue.svg)](LICENSE)
 
-**[VBot App](https://github.com/curu-labs/vbot-app) / [VBot Control Plane](https://github.com/curu-labs/vbot-controld)（7×24 轻办公云电脑与团队协同控制面）、[VCoder Cloud](https://github.com/curu-labs/vcoder-cloud)（依托既有 K8s Coder 常驻工作区的云端自主编程引擎）与 [VBot Hub](https://github.com/curu-labs/vbot-hub)（声明式岗位/技能/MCP 目录）的容器镜像构建、Coder Terraform 自启动脚本、Docker Compose 自托管编排与 Kubernetes 集群部署清单。**
+**[VBot App](https://github.com/curu-labs/vbot-app) / [VBot Control Plane](https://github.com/curu-labs/vbot-controld)（7×24 轻办公云电脑与团队协同控制面）、[VCoder Cloud](https://github.com/curu-labs/vcoder-cloud)（依托既有 K8s Coder 常驻工作区的云端自主编程引擎）与 [VBot Hub](https://github.com/curu-labs/vbot-hub)（声明式岗位/技能/MCP 目录）的 Helm Chart、Coder Terraform 自启动脚本、Docker Compose 自托管编排与 Kubernetes 集群部署清单。**
 
 > **双层工作区与纯化控制面架构**：
 > - **纯 Go 办公控制面（`vbot-controld`）+ 持久轻办公云电脑（Office VM）**：`controld` 已与桌面客户端（`vbot-app`）及声明式资产仓（`vbot-hub`）完全解耦，镜像零打包业务模板，运行时通过外部卷 / `git-sync` 动态热同步 [`vbot-hub`](https://github.com/curu-labs/vbot-hub)（`bots/`、`skills/`、`mcp/`）；每位用户独占轻量持久化 `/workspace` 云电脑（含 `vbot-runner`、`sandboxd`、Python 与办公文档工具；K8s 模式下使用 `5Gi` 独立 PVC，空闲 30 分钟仅回收计算 Pod 而保留办公文件与浏览器登录态）。
@@ -14,10 +14,10 @@
 | 路径 | 说明 |
 | :--- | :--- |
 | [`versions.yaml`](versions.yaml) | 跨仓制品与内容标签单一清单（契约 C6：`vbot_runner`、`vbot_hub`、服务镜像版本） |
+| [`charts/vbot/`](charts/vbot/) | 面向开源社区的 `vbot-controld` Helm Chart（支持 SQLite/PostgreSQL、Local/OIDC、可选 `vbot-sandbox` 隔离工作区与 Ingress） |
 | [`coder/`](coder/) | 嵌入既有 K8s Coder Workspace Terraform 模板的统一自启动模块 [`vcoder-runner.tf`](coder/vcoder-runner.tf)（`coder_script`，`run_on_start = true`） |
 | [`compose/`](compose/) | 单机自托管编排（PostgreSQL 双库隔离 + Redis 分库 + `provisionerd` + `vcoder-cloudd` + `controld`）及环境变量模板 [`.env.example`](compose/.env.example) |
-| [`images/`](images/) | 多阶段镜像构建文件：`controld.Dockerfile`（`cmd/controld`）、`vcoder-cloudd.Dockerfile`、`provisionerd.Dockerfile` 与 `machine.Dockerfile`（`vbot-runner` + `cmd/sandboxd`） |
-| [`k8s/`](k8s/) | 多实例 Kubernetes 清单 [`vbot-stack.yaml`](k8s/vbot-stack.yaml)（双服务独立 Secret `vbot-controld-secrets` / `vcoder-cloud-secrets`、Kata RuntimeClass、持久化办公 PVC RBAC、HPA 与 `NetworkPolicy`） |
+| [`k8s/`](k8s/) | 多实例 Kubernetes 清单 [`vbot-stack.yaml`](k8s/vbot-stack.yaml)（双服务独立 Secret `vbot-controld-secrets` / `vcoder-cloud-secrets`、持久化办公 PVC RBAC、HPA 与 `NetworkPolicy`） |
 
 ## 1. 在既有 K8s Coder 模板中接入 `vcoder-agentd` 自启动
 
@@ -36,36 +36,21 @@ module "vcoder_runner" {
 
 开发者首次在 VBot 桌面工作台 **「外部连接 → K8s Coder」** 填入个人 Coder Token 并执行一次性的 `~/.vcoder/cloud-runner.env` 配对命令后，每次 Coder Workspace 启动或从休眠唤醒时均自动后台拉起 `vcoder-agentd`，通过流式 SDK 驱动容器内预装的 `vcoder` CLI。
 
-## 2. 构建镜像（本地或私有镜像仓库）
+## 2. 使用 Helm Chart 部署 `vbot-controld`（推荐）
 
-办公云电脑镜像中的 `vbot-runner` 直接消费纯 Rust 底层仓 [`curu-labs/agent-core`](https://github.com/curu-labs/agent-core) Releases 发布的静态二进制（含 `.sha256` 校验）。`VBOT_RUNNER_VERSION` 必须与 `versions.yaml`、`vbot-controld` CI 及 `vbot-app/crates/Cargo.toml` 锁定的版本一致。
+本仓不负责构建应用镜像，直接消费各上游仓库发布至 GHCR 的预构建镜像（版本统一锁定在 [`versions.yaml`](versions.yaml)）：
+- `ghcr.io/curu-labs/vbot-controld`、`ghcr.io/curu-labs/vbot-provisionerd`、`ghcr.io/curu-labs/vbot-sandbox`：由 [`curu-labs/vbot-controld`](https://github.com/curu-labs/vbot-controld) 仓库构建发布。
+- `ghcr.io/curu-labs/vcoder-cloudd`：由 [`curu-labs/vcoder-cloud`](https://github.com/curu-labs/vcoder-cloud) 仓库构建发布。
+
+快速安装（默认 SQLite 单副本 + 自动生成密钥）：
 
 ```bash
-VBOT_CONTROLD_REF=main
-VCODER_CLOUD_REF=main
-VBOT_RUNNER_VERSION=v0.4.0
-
-docker build \
-  --build-arg VBOT_CONTROLD_REF=${VBOT_CONTROLD_REF} \
-  -t ghcr.io/curu-labs/vbot-controld:v0.4.0 \
-  -f images/controld.Dockerfile images
-
-docker build \
-  --build-arg VCODER_CLOUD_REF=${VCODER_CLOUD_REF} \
-  -t ghcr.io/curu-labs/vcoder-cloudd:v0.4.0 \
-  -f images/vcoder-cloudd.Dockerfile images
-
-docker build \
-  --build-arg VBOT_CONTROLD_REF=${VBOT_CONTROLD_REF} \
-  -t ghcr.io/curu-labs/vbot-provisionerd:v0.4.0 \
-  -f images/provisionerd.Dockerfile images
-
-docker build \
-  --build-arg VBOT_RUNNER_VERSION=${VBOT_RUNNER_VERSION} \
-  --build-arg VBOT_CONTROLD_REF=${VBOT_CONTROLD_REF} \
-  -t ghcr.io/curu-labs/vbot-runner:v0.4.0 \
-  -f images/machine.Dockerfile images
+helm install vbot ./charts/vbot \
+  --namespace vbot-system \
+  --create-namespace
 ```
+
+PostgreSQL、OIDC、Ingress 与隔离沙箱（`vbot-sandbox`）等生产配置详见 [`charts/vbot/README.md`](charts/vbot/README.md)。
 
 ## 3. 使用 Docker Compose 启动单机自托管栈
 
@@ -86,4 +71,4 @@ docker compose up -d
 2. **双服务凭据与存储隔离**：`vbot-controld`（`vbot-controld-secrets`、`VBOT_JWT_SECRET`、`VBOT_VAULT_KEY`、`VBOT_OIDC_STATE_SECRET`、`vbot` DB）与 `vcoder-cloud`（`vcoder-cloud-secrets`、`VCODER_CLOUD_JWT_SECRET`、`VCODER_CLOUD_MASTER_KEY`、`vcoder_cloud` DB）严格使用独立密钥、独立库与独立 Redis 逻辑库；`VBOT_VAULT_KEY` / `VCODER_CLOUD_MASTER_KEY` 须做好备份。
 3. **沙箱网络隔离**：Kubernetes 环境请确保 CNI 插件完整支持 [`k8s/vbot-stack.yaml`](k8s/vbot-stack.yaml) 中的 `NetworkPolicy`，阻断轻办公云电脑访问云厂商元数据地址（`169.254.169.254/32`）及全部 RFC1918/CGNAT 内网网段。
 
-基于 [MIT License](LICENSE) 开源。
+基于 [PolyForm Noncommercial License 1.0.0](LICENSE) 发布。

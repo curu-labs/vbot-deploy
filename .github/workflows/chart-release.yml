@@ -1,0 +1,71 @@
+name: Publish VBot Helm Chart
+
+on:
+  push:
+    tags:
+      - "chart-v*.*.*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    name: Lint, Package & Push OCI Chart to GHCR
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.19.0
+
+      - name: Verify Chart version and alignment
+        id: meta
+        run: |
+          python3 -c '
+          import os, yaml
+          with open("versions.yaml", encoding="utf-8") as f:
+              v = yaml.safe_load(f)
+          with open("charts/vbot/Chart.yaml", encoding="utf-8") as f:
+              c = yaml.safe_load(f)
+          expected_app = v["artifacts"]["images"]["vbot_controld"].rsplit(":", 1)[1]
+          app_ver = c["appVersion"]
+          chart_ver = c["version"]
+          assert app_ver == expected_app, f"Chart.appVersion {app_ver} != {expected_app}"
+          ref_name = os.environ.get("GITHUB_REF_NAME", "")
+          if os.environ.get("GITHUB_REF_TYPE") == "tag" and ref_name.startswith("chart-v"):
+              tag_ver = ref_name[len("chart-v"):]
+              assert chart_ver == tag_ver, f"Chart.version {chart_ver} != tag {tag_ver}"
+          print(f"Verified chart version={chart_ver}, appVersion={app_ver}")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"chart_version={chart_ver}\n")
+              out.write(f"app_version={app_ver}\n")
+          '
+
+      - name: Lint and package chart
+        run: |
+          helm lint charts/vbot
+          mkdir -p dist
+          helm package charts/vbot --destination dist
+
+      - name: Log in to GHCR and push OCI chart
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO_OWNER: ${{ github.repository_owner }}
+        run: |
+          OWNER=$(printf '%s' "$REPO_OWNER" | tr '[:upper:]' '[:lower:]')
+          printf '%s' "$GITHUB_TOKEN" | helm registry login ghcr.io -u "${{ github.actor }}" --password-stdin
+          helm push dist/vbot-${{ steps.meta.outputs.chart_version }}.tgz "oci://ghcr.io/${OWNER}/charts"
+          {
+            echo "### Published VBot Helm Chart"
+            echo ""
+            echo "- **Chart**: \`oci://ghcr.io/${OWNER}/charts/vbot\`"
+            echo "- **Version**: \`${{ steps.meta.outputs.chart_version }}\` (appVersion \`${{ steps.meta.outputs.app_version }}\`)"
+            echo ""
+            echo '```bash'
+            echo "helm install vbot oci://ghcr.io/${OWNER}/charts/vbot --version ${{ steps.meta.outputs.chart_version }} --namespace vbot-system --create-namespace"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

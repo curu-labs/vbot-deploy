@@ -1,0 +1,140 @@
+{{- if .Values.sandbox.enabled }}
+{{- $name := include "vbot.provisionerdFullname" . }}
+{{- $provTag := default .Chart.AppVersion .Values.provisionerd.image.tag }}
+{{- $sandboxTag := default .Chart.AppVersion .Values.sandbox.image.tag }}
+{{- $sandboxNS := include "vbot.sandboxNamespace" . }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "vbot.provisionerdLabels" . | nindent 4 }}
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "vbot.provisionerdLabels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "vbot.provisionerdSelectorLabels" . | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .Values.provisionerd.service.port }}
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "vbot.provisionerdLabels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.provisionerd.replicaCount }}
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      {{- include "vbot.provisionerdSelectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "vbot.provisionerdLabels" . | nindent 8 }}
+    spec:
+      serviceAccountName: {{ $name }}
+      automountServiceAccountToken: true
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.provisionerd.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.provisionerd.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.provisionerd.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: provisionerd
+          image: {{ printf "%s:%s" .Values.provisionerd.image.repository $provTag | quote }}
+          imagePullPolicy: {{ .Values.provisionerd.image.pullPolicy }}
+          securityContext:
+            {{- include "vbot.security" . | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: 8795
+          env:
+            - name: PROVISIONER_ADDR
+              value: ":8795"
+            - name: PROVISIONER_DRIVER
+              value: "k8s"
+            - name: PROVISIONER_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "vbot.secret" . | quote }}
+                  key: provisioner_token
+            - name: VBOT_MACHINE_IMAGE
+              value: {{ printf "%s:%s" .Values.sandbox.image.repository $sandboxTag | quote }}
+            - name: SANDBOX_K8S_NS
+              value: {{ $sandboxNS | quote }}
+            - name: SANDBOX_IMAGE_PULL_POLICY
+              value: {{ .Values.sandbox.image.pullPolicy | quote }}
+            {{- with .Values.sandbox.imagePullSecrets }}
+            - name: SANDBOX_IMAGE_PULL_SECRETS
+              value: {{ join "," . | quote }}
+            {{- end }}
+            {{- with .Values.sandbox.runtimeClass }}
+            - name: SANDBOX_RUNTIME_CLASS
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.sandbox.storageClass }}
+            - name: SANDBOX_STORAGE_CLASS
+              value: {{ . | quote }}
+            {{- end }}
+            - name: SANDBOX_PVC_SIZE
+              value: {{ .Values.sandbox.pvcSize | quote }}
+            - name: SANDBOX_CPU_REQUEST
+              value: {{ .Values.sandbox.cpuRequest | quote }}
+            - name: SANDBOX_MEMORY_REQUEST
+              value: {{ .Values.sandbox.memoryRequest | quote }}
+            - name: SANDBOX_EPHEMERAL_STORAGE
+              value: {{ .Values.sandbox.ephemeralStorage | quote }}
+            {{- if .Values.sandbox.nodeSelector }}
+            {{- $pairs := list }}
+            {{- range $k := keys .Values.sandbox.nodeSelector | sortAlpha }}
+            {{- $pairs = append $pairs (printf "%s=%s" $k (index $.Values.sandbox.nodeSelector $k)) }}
+            {{- end }}
+            - name: SANDBOX_NODE_SELECTOR
+              value: {{ join "," $pairs | quote }}
+            {{- end }}
+            {{- with .Values.sandbox.tolerations }}
+            - name: SANDBOX_TOLERATIONS
+              value: {{ toJson . | quote }}
+            {{- end }}
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 15
+          resources:
+            {{- toYaml .Values.provisionerd.resources | nindent 12 }}
+{{- end }}

@@ -1,0 +1,15 @@
+VBot control plane has been deployed.
+
+1. Verify Pod readiness:
+   kubectl -n {{ .Release.Namespace }} get pods -l app.kubernetes.io/instance={{ .Release.Name }}
+
+2. Access locally via port-forward:
+   kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "vbot.fullname" . }} 8787:{{ .Values.service.port }}
+   curl http://127.0.0.1:8787/healthz
+{{- if .Values.sandbox.enabled }}
+
+3. Sandbox provisioning is handled by internal service:
+   {{ include "vbot.provisionerdFullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.provisionerd.service.port }}
+   Per-user sandboxes (vbot-sandbox-<username>-<userid>) will be provisioned in dedicated namespace:
+   {{ include "vbot.sandboxNamespace" . }}
+{{- end }}

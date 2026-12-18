@@ -1,5 +1,5 @@
 # Centralized release version pins for curu-labs deployments (Contract C6).
-# Keep compose/.env.example, k8s/vbot-stack.yaml, and Dockerfiles aligned with these tags.
+# Keep compose/.env.example, k8s/vbot-stack.yaml, and charts/vbot/Chart.yaml aligned with these tags.
 schema_version: 1
 
 artifacts:
@@ -22,5 +22,5 @@ artifacts:
   images:
     vbot_controld: ghcr.io/curu-labs/vbot-controld:v0.4.0
     vbot_provisionerd: ghcr.io/curu-labs/vbot-provisionerd:v0.4.0
-    vbot_machine: ghcr.io/curu-labs/vbot-runner:v0.4.0
+    vbot_machine: ghcr.io/curu-labs/vbot-sandbox:v0.4.0
     vcoder_cloudd: ghcr.io/curu-labs/vcoder-cloudd:v0.4.0

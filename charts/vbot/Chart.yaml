@@ -1,0 +1,20 @@
+apiVersion: v2
+name: vbot
+type: application
+version: 0.1.0
+appVersion: "v0.4.0"
+kubeVersion: ">=1.25.0-0"
+description: VBot control plane (vbot-controld) with optional isolated Kubernetes workspaces (vbot-sandbox)
+home: https://github.com/curu-labs/vbot-deploy
+sources:
+  - https://github.com/curu-labs/vbot-deploy
+  - https://github.com/curu-labs/vbot-controld
+  - https://github.com/curu-labs/vbot-hub
+  - https://github.com/curu-labs/agent-core
+keywords:
+  - vbot
+  - agents
+  - workspaces
+  - mcp
+annotations:
+  licenses: PolyForm-Noncommercial-1.0.0

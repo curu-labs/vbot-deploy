@@ -1,0 +1,21 @@
+{{- if and (eq .Values.database.type "sqlite") (not .Values.database.sqlite.existingClaim) }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "vbot.claim" . }}
+  labels:
+    {{- include "vbot.labels" . | nindent 4 }}
+  {{- if .Values.keepResources }}
+  annotations:
+    helm.sh/resource-policy: keep
+  {{- end }}
+spec:
+  accessModes:
+    - ReadWriteOnce
+  {{- with .Values.database.sqlite.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.database.sqlite.size | quote }}
+{{- end }}
