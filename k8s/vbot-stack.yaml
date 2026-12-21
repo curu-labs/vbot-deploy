@@ -125,7 +125,17 @@ spec:
   policyTypes:
     - Ingress
     - Egress
-  ingress: []
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: vbot-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: vbot-controld
+      ports:
+        - protocol: TCP
+          port: 6080
   egress:
     # ClusterFirst DNS uses CoreDNS in kube-system, often on the blocked 10/8 network.
     - to:

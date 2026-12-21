@@ -80,7 +80,17 @@ spec:
   policyTypes:
     - Ingress
     - Egress
-  ingress: []
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Release.Namespace | quote }}
+          podSelector:
+            matchLabels:
+              {{- include "vbot.selectorLabels" . | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: 6080
   egress:
     - to:
         - namespaceSelector:
