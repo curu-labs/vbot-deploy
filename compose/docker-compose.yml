@@ -115,7 +115,7 @@ services:
       VBOT_SANDBOX_IMAGE: ${VBOT_MACHINE_IMAGE:-ghcr.io/curu-labs/vbot-sandbox:v0.4.0}
       VBOT_PROVISIONER_URL: http://provisionerd:8795
       VBOT_PROVISIONER_TOKEN: ${PROVISIONER_TOKEN}
-      VBOT_SANDBOX_WS_URL: ${VBOT_SANDBOX_WS_URL:-ws://host.docker.internal:8787/ws/runner}
+      VBOT_SANDBOX_WS_URL: ${VBOT_SANDBOX_WS_URL:-ws://host.docker.internal:8787}
       VBOT_VCODER_CLOUD_URL: http://vcoder-cloudd:8788
       VBOT_VCODER_SERVICE_TOKEN: ${VCODER_SERVICE_TOKEN:?set VCODER_SERVICE_TOKEN in .env}
       VBOT_CODER_URL: ${VBOT_CODER_URL:-}

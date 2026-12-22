@@ -125,17 +125,7 @@ spec:
   policyTypes:
     - Ingress
     - Egress
-  ingress:
-    - from:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: vbot-system
-          podSelector:
-            matchLabels:
-              app.kubernetes.io/name: vbot-controld
-      ports:
-        - protocol: TCP
-          port: 6080
+  ingress: []
   egress:
     # ClusterFirst DNS uses CoreDNS in kube-system, often on the blocked 10/8 network.
     - to:
@@ -312,7 +302,7 @@ spec:
             - "-sandbox-driver=provisioner"
             - "-provisioner-url=http://vbot-provisionerd.vbot-system.svc.cluster.local:8795"
             - "-sandbox-runner-image=ghcr.io/curu-labs/vbot-sandbox:v0.4.0"
-            - "-sandbox-ws-url=ws://vbot-controld.vbot-system.svc.cluster.local:8787/ws/runner"
+            - "-sandbox-ws-url=ws://vbot-controld.vbot-system.svc.cluster.local:8787"
             - "-sandbox-ready-timeout=90s"
           env:
             - name: VBOT_PROVISIONER_TOKEN
