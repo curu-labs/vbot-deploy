@@ -109,8 +109,6 @@ services:
       VBOT_OIDC_SKIP_ISSUER_CHECK: ${VBOT_OIDC_SKIP_ISSUER_CHECK:-false}
       VBOT_OIDC_SKIP_AUD_CHECK: ${VBOT_OIDC_SKIP_AUD_CHECK:-false}
       VBOT_OIDC_CA_CERT: ${VBOT_OIDC_CA_CERT:-}
-      VBOT_HUB_DIR: /var/lib/vbot/hub
-      VBOT_HUB_SYNC_INTERVAL: ${VBOT_HUB_SYNC_INTERVAL:-30s}
       VBOT_SANDBOX_DRIVER: provisioner
       VBOT_SANDBOX_IMAGE: ${VBOT_MACHINE_IMAGE:-ghcr.io/curu-labs/vbot-sandbox:v0.4.0}
       VBOT_PROVISIONER_URL: http://provisionerd:8795
@@ -123,8 +121,6 @@ services:
       VBOT_LLM_BASE_URL: ${VBOT_LLM_BASE_URL:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-    volumes:
-      - ${HOST_VBOT_HUB_DIR:-/var/lib/vbot/hub}:/var/lib/vbot/hub:ro
 
 volumes:
   vbot_pgdata:
