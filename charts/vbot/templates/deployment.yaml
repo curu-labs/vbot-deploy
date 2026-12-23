@@ -93,7 +93,7 @@ spec:
             - "-sandbox-driver=provisioner"
             - "-provisioner-url=http://{{ include "vbot.provisionerdFullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.provisionerd.service.port }}"
             - {{ printf "-sandbox-runner-image=%s" (include "vbot.image" (dict "root" . "image" .Values.sandbox.image)) | quote }}
-            - "-sandbox-ws-url=ws://{{ include "vbot.fullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.service.port }}/ws/runner"
+            - "-sandbox-ws-url=ws://{{ include "vbot.fullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.service.port }}"
             - {{ printf "-sandbox-idle-ttl=%s" .Values.sandbox.idleTTL | quote }}
             - {{ printf "-sandbox-ready-timeout=%s" .Values.sandbox.readyTimeout | quote }}
             {{- else }}
