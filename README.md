@@ -6,7 +6,7 @@
 **[VBot App](https://github.com/curu-labs/vbot-app) / [VBot Control Plane](https://github.com/curu-labs/vbot-controld)（7×24 轻办公云电脑与团队协同控制面）、[VCoder Cloud](https://github.com/curu-labs/vcoder-cloud)（依托既有 K8s Coder 常驻工作区的云端自主编程引擎）与 [VBot Hub](https://github.com/curu-labs/vbot-hub)（声明式岗位/技能/MCP 目录）的 Helm Chart、Coder Terraform 自启动脚本、Docker Compose 自托管编排与 Kubernetes 集群部署清单。**
 
 > **双层工作区与纯化控制面架构**：
-> - **纯 Go 办公控制面（`vbot-controld`）+ 持久轻办公云电脑（Office VM）**：`controld` 已与桌面客户端（`vbot-app`）及声明式资产仓（`vbot-hub`）完全解耦，镜像零打包业务模板，运行时通过外部卷 / `git-sync` 动态热同步 [`vbot-hub`](https://github.com/curu-labs/vbot-hub)（`bots/`、`skills/`、`mcp/`）；每位用户独占轻量持久化 `/workspace` 云电脑（含 `vbot-runner`、`sandboxd`、Python 与办公文档工具；K8s 模式下使用 `5Gi` 独立 PVC，空闲 30 分钟仅回收计算 Pod 而保留办公文件与浏览器登录态）。
+> - **纯 Go 办公控制面（`vbot-controld`）+ 持久轻办公云电脑（Office VM）**：`controld` 已与桌面客户端（`vbot-app`）及声明式资产仓（`vbot-hub`）完全解耦，镜像零打包业务模板，运行时按管理后台配置的仓库从 GitHub 拉取并同步 [`vbot-hub`](https://github.com/curu-labs/vbot-hub)（`bots/`、`skills/`、`mcp/`）；每位用户独占轻量持久化 `/workspace` 云电脑（含 `vbot-runner`、`sandboxd`、Python 与办公文档工具；K8s 模式下使用 `5Gi` 独立 PVC，空闲 30 分钟仅回收计算 Pod 而保留办公文件与浏览器登录态）。
 > - **K8s Coder 常驻研发工作区 + VCoder Cloud**：仓库级软件工程任务派发至 `vcoder-cloudd`，通过用户个人 Coder Token 按需唤醒既有 Coder Workspace，并在 `~/.vcoder/worktrees/<repo>-<task_id>` 隔离工作树内执行编码、测试与 PR 提审。
 
 ## 目录结构
@@ -61,9 +61,10 @@ cp .env.example .env
 # VCODER_JWT_SECRET、VCODER_MASTER_KEY 与 VCODER_SERVICE_TOKEN，并按需配置 VBOT_CODER_URL / OIDC
 
 mkdir -p /var/lib/vbot/machines
-git clone https://github.com/curu-labs/vbot-hub.git /var/lib/vbot/hub
 docker compose up -d
 ```
+
+启动后以管理员登录，在管理后台的 Hub 设置里填写仓库 `curu-labs/vbot-hub`（分支可填 [`versions.yaml`](versions.yaml) 中 `vbot_hub` 的标签）并点"立即同步"；controld 会从 GitHub 拉取岗位模板、技能与 MCP 目录，之后按设置的间隔自动更新。
 
 ## 4. 安全基线核对项
 
