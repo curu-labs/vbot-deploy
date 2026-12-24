@@ -1,71 +1,240 @@
 name: Publish VBot Helm Chart
 
 on:
-  push:
-    tags:
-      - "chart-v*.*.*"
   workflow_dispatch:
+    inputs:
+      release_type:
+        description: "Release type (prerelease skips tag & GitHub Release)"
+        required: true
+        type: choice
+        default: patch
+        options:
+          - patch
+          - minor
+          - major
+          - prerelease
+          - custom
+      custom_version:
+        description: "Explicit chart version when release_type=custom (e.g. 0.2.0 or 0.2.0-rc.1)"
+        required: false
+        type: string
+        default: ""
+      app_version:
+        description: "Optional image tag override (defaults to vbot_controld tag in versions.yaml)"
+        required: false
+        type: string
+        default: ""
+      dry_run:
+        description: "Validate and package only without pushing to GHCR or creating a release"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
-  contents: read
+  contents: write
   packages: write
+
+concurrency:
+  group: chart-release
+  cancel-in-progress: false
 
 jobs:
   publish:
-    name: Lint, Package & Push OCI Chart to GHCR
+    name: Lint, Package & Publish OCI Chart
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: azure/setup-helm@v4
         with:
           version: v3.19.0
 
-      - name: Verify Chart version and alignment
+      - name: Resolve release version and guard branch
         id: meta
+        env:
+          RELEASE_TYPE: ${{ inputs.release_type }}
+          CUSTOM_VERSION: ${{ inputs.custom_version }}
+          APP_VERSION_OVERRIDE: ${{ inputs.app_version }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          GITHUB_REF: ${{ github.ref }}
+          GITHUB_SHA: ${{ github.sha }}
         run: |
-          python3 -c '
-          import os, yaml
+          python3 - <<'PY'
+          import os
+          import re
+          import subprocess
+          import sys
+          import yaml
+
+          SEMVER_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$")
+          APP_VER_RE = re.compile(r"^[0-9A-Za-z._-]+$")
+
+          release_type = os.environ["RELEASE_TYPE"].strip()
+          custom_version = os.environ["CUSTOM_VERSION"].strip()
+          app_override = os.environ["APP_VERSION_OVERRIDE"].strip()
+          dry_run = os.environ["DRY_RUN"].lower() == "true"
+          github_ref = os.environ["GITHUB_REF"]
+          short_sha = os.environ["GITHUB_SHA"][:7]
+
+          if release_type != "prerelease" and not dry_run and github_ref != "refs/heads/main":
+              sys.exit(
+                  f"Official releases ({release_type}) must be triggered from 'main' "
+                  f"(current ref: {github_ref}). Use release_type=prerelease or dry_run=true on feature branches."
+              )
+
+          if release_type == "custom":
+              if not custom_version:
+                  sys.exit("custom_version is required when release_type=custom.")
+              if not SEMVER_RE.match(custom_version):
+                  sys.exit(f"Invalid custom_version '{custom_version}': expected SemVer like 0.2.0 or 0.2.0-rc.1.")
+          elif custom_version:
+              sys.exit("custom_version must be empty unless release_type=custom.")
+
           with open("versions.yaml", encoding="utf-8") as f:
-              v = yaml.safe_load(f)
+              versions = yaml.safe_load(f)
           with open("charts/vbot/Chart.yaml", encoding="utf-8") as f:
-              c = yaml.safe_load(f)
-          expected_app = v["artifacts"]["images"]["vbot_controld"].rsplit(":", 1)[1]
-          app_ver = c["appVersion"]
-          chart_ver = c["version"]
-          assert app_ver == expected_app, f"Chart.appVersion {app_ver} != {expected_app}"
-          ref_name = os.environ.get("GITHUB_REF_NAME", "")
-          if os.environ.get("GITHUB_REF_TYPE") == "tag" and ref_name.startswith("chart-v"):
-              tag_ver = ref_name[len("chart-v"):]
-              assert chart_ver == tag_ver, f"Chart.version {chart_ver} != tag {tag_ver}"
-          print(f"Verified chart version={chart_ver}, appVersion={app_ver}")
+              chart = yaml.safe_load(f)
+
+          default_app_ver = versions["artifacts"]["images"]["vbot_controld"].rsplit(":", 1)[1]
+          app_ver = app_override or default_app_ver
+          if not APP_VER_RE.match(app_ver):
+              sys.exit(f"Invalid app_version '{app_ver}'.")
+
+          # Find latest stable chart-vX.Y.Z tag; fall back to Chart.yaml version on first release.
+          raw_tags = subprocess.check_output(
+              ["git", "tag", "-l", "chart-v*"], text=True
+          ).splitlines()
+          all_tags = set(raw_tags)
+
+          stable_versions = []
+          for t in raw_tags:
+              m = SEMVER_RE.match(t[len("chart-v"):])
+              if m and m.group(4) is None:
+                  stable_versions.append((int(m.group(1)), int(m.group(2)), int(m.group(3))))
+          stable_versions.sort()
+
+          if stable_versions:
+              major, minor, patch = stable_versions[-1]
+              has_stable_tag = True
+          else:
+              m = SEMVER_RE.match(str(chart["version"]))
+              if not m:
+                  sys.exit(f"Invalid base Chart.yaml version: {chart['version']}")
+              major, minor, patch = int(m.group(1)), int(m.group(2)), int(m.group(3))
+              has_stable_tag = False
+
+          if release_type == "custom":
+              chart_ver = custom_version
+          elif release_type == "prerelease":
+              base_patch = patch + 1 if has_stable_tag else patch
+              chart_ver = f"{major}.{minor}.{base_patch}-dev.{short_sha}"
+          elif release_type == "patch":
+              chart_ver = f"{major}.{minor}.{patch + 1}" if has_stable_tag else f"{major}.{minor}.{patch}"
+          elif release_type == "minor":
+              chart_ver = f"{major}.{minor + 1}.0"
+          elif release_type == "major":
+              chart_ver = f"{major + 1}.0.0"
+          else:
+              sys.exit(f"Unsupported release_type: {release_type}")
+
+          tag_name = f"chart-v{chart_ver}"
+          if release_type != "prerelease" and tag_name in all_tags:
+              sys.exit(f"Git tag '{tag_name}' already exists; refusing to overwrite an existing release.")
+
+          is_prerelease = release_type == "prerelease" or "-" in chart_ver
+
+          print(
+              f"Resolved chart_version={chart_ver}, app_version={app_ver}, "
+              f"tag_name={tag_name}, is_prerelease={is_prerelease}, dry_run={dry_run}"
+          )
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
               out.write(f"chart_version={chart_ver}\n")
               out.write(f"app_version={app_ver}\n")
-          '
+              out.write(f"tag_name={tag_name}\n")
+              out.write(f"is_prerelease={'true' if is_prerelease else 'false'}\n")
+          PY
 
-      - name: Lint and package chart
+      - name: Lint, render & package chart
+        env:
+          CHART_VERSION: ${{ steps.meta.outputs.chart_version }}
+          APP_VERSION: ${{ steps.meta.outputs.app_version }}
         run: |
-          helm lint charts/vbot
+          helm lint charts/vbot --set auth.local.password=ci-test-password
+          helm template vbot charts/vbot --namespace vbot-system \
+            --set auth.local.password=ci-test-password >/dev/null
           mkdir -p dist
-          helm package charts/vbot --destination dist
+          helm package charts/vbot \
+            --version "$CHART_VERSION" \
+            --app-version "$APP_VERSION" \
+            --destination dist
 
-      - name: Log in to GHCR and push OCI chart
+      - name: Push OCI chart to GHCR
+        if: ${{ !inputs.dry_run }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_ACTOR: ${{ github.actor }}
+          REPO_OWNER: ${{ github.repository_owner }}
+          CHART_VERSION: ${{ steps.meta.outputs.chart_version }}
+        run: |
+          OWNER=$(printf '%s' "$REPO_OWNER" | tr '[:upper:]' '[:lower:]')
+          printf '%s' "$GITHUB_TOKEN" | helm registry login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          helm push "dist/vbot-${CHART_VERSION}.tgz" "oci://ghcr.io/${OWNER}/charts"
+
+      - name: Create GitHub Release & Tag
+        if: ${{ !inputs.dry_run && inputs.release_type != 'prerelease' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_SHA: ${{ github.sha }}
+          TAG_NAME: ${{ steps.meta.outputs.tag_name }}
+          CHART_VERSION: ${{ steps.meta.outputs.chart_version }}
+          APP_VERSION: ${{ steps.meta.outputs.app_version }}
+          IS_PRERELEASE: ${{ steps.meta.outputs.is_prerelease }}
           REPO_OWNER: ${{ github.repository_owner }}
         run: |
           OWNER=$(printf '%s' "$REPO_OWNER" | tr '[:upper:]' '[:lower:]')
-          printf '%s' "$GITHUB_TOKEN" | helm registry login ghcr.io -u "${{ github.actor }}" --password-stdin
-          helm push dist/vbot-${{ steps.meta.outputs.chart_version }}.tgz "oci://ghcr.io/${OWNER}/charts"
+          EXTRA_ARGS=()
+          if [ "$IS_PRERELEASE" = "true" ]; then
+            EXTRA_ARGS+=(--prerelease)
+          fi
+          gh release create "$TAG_NAME" "dist/vbot-${CHART_VERSION}.tgz" \
+            --target "$GITHUB_SHA" \
+            --title "$TAG_NAME" \
+            --notes "$(printf 'Helm Chart `oci://ghcr.io/%s/charts/vbot:%s` (appVersion `%s`).\n\n```bash\nhelm upgrade --install vbot oci://ghcr.io/%s/charts/vbot \\\n  --version %s \\\n  --namespace vbot-system \\\n  --create-namespace\n```' "$OWNER" "$CHART_VERSION" "$APP_VERSION" "$OWNER" "$CHART_VERSION")" \
+            --generate-notes \
+            "${EXTRA_ARGS[@]}"
+
+      - name: Write job summary
+        env:
+          REPO_OWNER: ${{ github.repository_owner }}
+          CHART_VERSION: ${{ steps.meta.outputs.chart_version }}
+          APP_VERSION: ${{ steps.meta.outputs.app_version }}
+          TAG_NAME: ${{ steps.meta.outputs.tag_name }}
+          RELEASE_TYPE: ${{ inputs.release_type }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          OWNER=$(printf '%s' "$REPO_OWNER" | tr '[:upper:]' '[:lower:]')
           {
-            echo "### Published VBot Helm Chart"
+            if [ "$DRY_RUN" = "true" ]; then
+              echo "### [DRY RUN] VBot Helm Chart Validation"
+            elif [ "$RELEASE_TYPE" = "prerelease" ]; then
+              echo "### Published Prerelease VBot Helm Chart"
+            else
+              echo "### Published VBot Helm Chart"
+            fi
             echo ""
             echo "- **Chart**: \`oci://ghcr.io/${OWNER}/charts/vbot\`"
-            echo "- **Version**: \`${{ steps.meta.outputs.chart_version }}\` (appVersion \`${{ steps.meta.outputs.app_version }}\`)"
+            echo "- **Version**: \`${CHART_VERSION}\` (appVersion \`${APP_VERSION}\`)"
+            if [ "$DRY_RUN" != "true" ] && [ "$RELEASE_TYPE" != "prerelease" ]; then
+              echo "- **Release Tag**: \`${TAG_NAME}\`"
+            fi
             echo ""
             echo '```bash'
-            echo "helm install vbot oci://ghcr.io/${OWNER}/charts/vbot --version ${{ steps.meta.outputs.chart_version }} --namespace vbot-system --create-namespace"
+            echo "helm upgrade --install vbot oci://ghcr.io/${OWNER}/charts/vbot \\"
+            echo "  --version ${CHART_VERSION} \\"
+            echo "  --namespace vbot-system \\"
+            echo "  --create-namespace"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
