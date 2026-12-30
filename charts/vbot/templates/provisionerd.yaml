@@ -32,6 +32,11 @@ metadata:
     {{- include "vbot.provisionerdLabels" . | nindent 4 }}
 spec:
   replicas: {{ .Values.provisionerd.replicaCount }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
   revisionHistoryLimit: 3
   selector:
     matchLabels:
@@ -43,6 +48,7 @@ spec:
     spec:
       serviceAccountName: {{ $name }}
       automountServiceAccountToken: true
+      terminationGracePeriodSeconds: 30
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}

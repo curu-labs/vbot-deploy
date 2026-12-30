@@ -1,71 +1,70 @@
 # VBot Helm Chart
 
-Official Helm Chart for deploying VBot's three-tier architecture:
-1. **`vbot-controld`** (`ghcr.io/curu-labs/vbot-controld`): Control plane & frontend traffic entry (zero K8s RBAC / no ServiceAccount token).
-2. **`vbot-provisionerd`** (`ghcr.io/curu-labs/vbot-provisionerd`, deployed when `sandbox.enabled=true`): Internal ClusterIP sandbox provisioner holding minimal Pod/PVC RBAC in the dedicated sandbox namespace.
-3. **`vbot-sandbox`** (`ghcr.io/curu-labs/vbot-sandbox`): Per-user isolated Pod & persistent PVC (`vbot-sandbox-<username>-<userid>`) dynamically provisioned by `vbot-provisionerd`.
+Deploy the VBot control plane (`vbot-controld`) with optional isolated Kubernetes workspaces (`vbot-provisionerd` + per-user `vbot-sandbox` Pods and PVCs). Targets Kubernetes 1.25+ on Linux amd64 and arm64 with Helm 3.19+.
 
-## Quick Start (SQLite, single replica)
+## Install
 
-```bash
-helm install vbot ./charts/vbot \
-  --namespace vbot-system \
-  --create-namespace \
-  --set auth.local.password='change-me-admin-password'
+```sh
+helm upgrade --install vbot oci://ghcr.io/curu-labs/charts/vbot \
+  --version 0.1.0 \
+  --namespace vbot-system --create-namespace --wait --timeout 5m
+kubectl -n vbot-system port-forward --address 127.0.0.1 svc/vbot 8787:8787
+curl http://127.0.0.1:8787/readyz
 ```
 
-By default:
-- Uses `ghcr.io/curu-labs/vbot-controld` (tag defaults to `Chart.appVersion`).
-- Stores state in a 5Gi SQLite PVC and generates independent random keys in `<release>-keys`.
-- Uses `auth.mode=local` with initial admin `auth.local.username=admin` (requires non-empty `auth.local.password` or `auth.existingSecret`) and keeps `sandbox.enabled=false`.
+Check `/healthz`, `/readyz`, and `/auth/config`. If the cluster has no default StorageClass in SQLite mode, pass `--set database.sqlite.storageClass=CLASS`.
 
-## Production Example (PostgreSQL + Redis + OIDC + `vbot-provisionerd` + `vbot-sandbox`)
+For private registries or mirrors, set `global.imageRegistry` (for example `--set global.imageRegistry=harbor.internal/vbot`) and `imagePullSecrets` (plus `sandbox.imagePullSecrets` for the dedicated sandbox namespace).
 
-```bash
-kubectl -n vbot-system create secret generic vbot-pg \
-  --from-literal=pg_dsn='postgres://user:pass@postgres:5432/vbot?sslmode=require'
+## Sign-in and model access
 
-kubectl -n vbot-system create secret generic vbot-oidc \
-  --from-literal=client_id='your-client-id' \
-  --from-literal=client_secret='your-client-secret' \
-  --from-literal=admin_users='alice@example.com'
+- **Local mode (`auth.mode=local`, default)**: On first startup (when no administrator exists in the database), `vbot-controld` creates the built-in initial administrator `admin` with password `vbot123456`. Change its password immediately after first login; restarts never overwrite it.
+- **Enterprise OIDC (`auth.mode=oidc`)**: Register the HTTPS callback path `/auth/callback` in your identity provider, then set `auth.mode=oidc`, `auth.oidc.issuer`, `auth.existingSecret`, and `auth.allowedOrigins`. The Secret requires keys `client_id` and `client_secret` (and optional `admin_users`, a comma-separated list of administrator user IDs or emails).
+- **Client contract enforcement**: `clientContract.min` defaults to `"3.4.0"` (`VBOT_MIN_CLIENT_CONTRACT`) so older desktop clients are prompted to upgrade before entering the workbench.
+- **Shared model provider**: Set `modelSecret` to a Secret containing `llm_provider` (`openai` or `anthropic`), `llm_base_url`, and `api_key`. Users can also configure BYOK credentials after login.
 
-helm upgrade --install vbot ./charts/vbot \
-  --namespace vbot-system \
-  --create-namespace \
-  --set replicaCount=2 \
-  --set database.type=postgres \
-  --set database.existingSecret=vbot-pg \
-  --set redis.enabled=true \
-  --set redis.addr=redis:6379 \
-  --set auth.mode=oidc \
-  --set auth.existingSecret=vbot-oidc \
-  --set auth.oidc.issuer=https://sso.example.com \
-  --set auth.oidc.redirectUrl=https://vbot.example.com/auth/callback \
-  --set sandbox.enabled=true
+Example production values (PostgreSQL + Redis + multi-replica zero-downtime rolling updates + OIDC + Kubernetes workspaces):
+
+```yaml
+replicaCount: 2
+existingSecret: vbot-keys
+auth:
+  mode: oidc
+  existingSecret: vbot-oidc
+  allowedOrigins: https://vbot.example.org
+  oidc:
+    issuer: https://id.example.org
+    redirectUrl: https://vbot.example.org/auth/callback
+clientContract:
+  min: "3.4.0"
+database:
+  type: postgres
+  existingSecret: vbot-postgres
+redis:
+  enabled: true
+  addr: redis.vbot-system.svc:6379
+sandbox:
+  enabled: true
+  namespace: vbot-sandboxes
+httpRoute:
+  enabled: true
+  parentRefs:
+    - name: shared-gateway
+  hostnames:
+    - vbot.example.org
 ```
 
-## Key Values
+## State and zero-downtime upgrades
 
-| Parameter | Default | Description |
-| :--- | :--- | :--- |
-| `global.imageRegistry` | `""` | Global image registry/prefix override for all VBot images (e.g. `harbor.internal/my-team` or `ghcr.m.daocloud.io/curu-labs`) |
-| `replicaCount` | `1` | `vbot-controld` replicas (`sqlite` enforces `1`; `>1` requires `redis.enabled=true`) |
-| `image.registry` | `ghcr.io/curu-labs` | Control plane image registry/prefix (overridden by `global.imageRegistry`) |
-| `image.repository` | `vbot-controld` | Control plane image name |
-| `keepResources` | `false` | Add `helm.sh/resource-policy: keep` to generated Secret, SQLite PVC, and sandbox Namespace |
-| `existingSecret` | `""` | Pre-existing Secret (`jwt_secret`, `vault_key`, `internal_secret`, `oidc_state_secret`, `provisioner_token`) |
-| `modelSecret` | `""` | Optional Secret (`llm_provider`, `llm_base_url`, `api_key`) |
-| `auth.mode` | `local` | `local` or `oidc` (full enterprise IAM/OIDC overrides under `auth.oidc.*`) |
-| `auth.local.username` | `admin` | Initial local admin username (`VBOT_ADMIN_USERNAME`, used when `auth.mode=local` and `auth.existingSecret` is empty) |
-| `auth.local.password` | `""` | Initial local admin password (`VBOT_ADMIN_PASSWORD`, required non-empty when `auth.mode=local` and `auth.existingSecret` is empty) |
-| `database.type` | `sqlite` | `sqlite` or `postgres` |
-| `redis.enabled` | `false` | Enable Redis for multi-replica routing (`redis.prefix` defaults to `vbot:`) |
-| `provisionerd.image.*` | `ghcr.io/curu-labs` / `vbot-provisionerd` | Standalone sandbox provisioner image (enabled with `sandbox.enabled=true`) |
-| `sandbox.enabled` | `false` | Deploy `vbot-provisionerd`, sandbox namespace, RBAC, optional ResourceQuota & NetworkPolicy |
-| `sandbox.image.*` | `ghcr.io/curu-labs` / `vbot-sandbox` | Per-user sandbox workspace image |
-| `sandbox.networkPolicy.extraEgress` | `[]` | Extra NetworkPolicy egress rules (e.g. internal LLM gateway / Git / package mirrors) |
-| `vcoderCloud.enabled` | `false` | Optional integration with external `vcoder-cloudd` & K8s Coder |
-| `httpRoute.enabled` | `false` | Expose `vbot-controld` via Gateway API `HTTPRoute` (recommended) |
-| `ingress.enabled` | `false` | Expose `vbot-controld` via Kubernetes `Ingress` (legacy) |
-| `extraEnv` | `[]` | Extra env vars passed directly to `vbot-controld` |
+- **SQLite mode (`database.type=sqlite`)**: Runs 1 replica with `Recreate` strategy and a 5Gi PVC. Upgrades incur a brief restart window while the SQLite file lock transfers.
+- **Multi-replica production mode (`database.type=postgres`, `redis.enabled=true`, `replicaCount >= 2`)**: Uses `RollingUpdate` (`maxUnavailable: 0`, `maxSurge: 1`), readiness probing on `/readyz`, a 5s `preStop` drain hook, and `terminationGracePeriodSeconds: 60`. During `helm upgrade`, draining Pods flip `/readyz` to `503`, close SSE streams cleanly for automatic client reconnect (`Last-Event-ID`), and immediately release active agent session leases for peer Pods to take over.
+
+On first install Helm generates independent random keys (`jwt_secret`, `vault_key`, `internal_secret`, `oidc_state_secret`, `provisioner_token`) and preserves them across online upgrades. For GitOps or externally managed secrets, always provide `existingSecret`.
+
+## Kubernetes workspaces
+
+Enable `sandbox.enabled=true` only on a cluster with enforced NetworkPolicies and appropriate workload isolation (`sandbox.runtimeClass` such as `kata` or `gvisor` is recommended). `vbot-provisionerd` holds the namespace-scoped RBAC for the dedicated sandbox namespace, while `vbot-controld` runs with `automountServiceAccountToken: false`.
+
+## Licensing
+
+The chart is MIT licensed. Control plane and sandbox components include [PolyForm Noncommercial 1.0.0](https://github.com/curu-labs/vbot-controld/blob/main/LICENSE) components.

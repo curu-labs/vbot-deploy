@@ -5,10 +5,17 @@ VBot control plane has been deployed.
 
 2. Access locally via port-forward:
    kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "vbot.fullname" . }} 8787:{{ .Values.service.port }}
-   curl http://127.0.0.1:8787/healthz
+   curl http://127.0.0.1:8787/readyz
+{{- if eq .Values.auth.mode "local" }}
+
+3. Initial administrator login (local mode):
+   On first startup (when no administrator exists in the database), vbot-controld creates
+   the built-in initial admin account `admin` with password `vbot123456`.
+   Change its password immediately after first login; restarts never overwrite it.
+{{- end }}
 {{- if .Values.sandbox.enabled }}
 
-3. Sandbox provisioning is handled by internal service:
+{{ if eq .Values.auth.mode "local" }}4{{ else }}3{{ end }}. Sandbox provisioning is handled by internal service:
    {{ include "vbot.provisionerdFullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.provisionerd.service.port }}
    Per-user sandboxes (vbot-sandbox-<username>-<userid>) will be provisioned in dedicated namespace:
    {{ include "vbot.sandboxNamespace" . }}

@@ -37,15 +37,13 @@ modelSecret: ""
 
 auth:
   # local | oidc
+  # In local mode, vbot-controld creates the built-in initial admin account
+  # (`admin` / `vbot123456`) on first startup when no administrator exists.
+  # Change its password after first login; restarts never overwrite it.
   mode: local
-  # Optional pre-existing Secret:
-  #   local requires keys: username, password (takes precedence over auth.local.*)
-  #   oidc requires keys: client_id, client_secret (optional: admin_users)
+  # Required when auth.mode=oidc: pre-existing Secret with keys
+  # `client_id`, `client_secret` (and optional `admin_users`).
   existingSecret: ""
-  local:
-    username: admin
-    # Required when auth.mode=local and auth.existingSecret is empty (min 6 chars).
-    password: ""
   allowedOrigins: ""
   oidc:
     issuer: ""
@@ -59,11 +57,16 @@ auth:
     tokenAuthMethod: ""
     tokenBodyFormat: ""
     userClaim: sub
-    deptClaim: ""
     disablePkce: false
     skipIssuerCheck: false
     skipAudCheck: false
     caCert: ""
+
+# Optional C2 client contract version bounds enforced via GET /auth/config (MAJOR.MINOR.PATCH).
+# Clients below `min` are prompted to force-update; leave empty to disable bounds checking.
+clientContract:
+  min: "3.4.0"
+  max: ""
 
 database:
   # sqlite | postgres

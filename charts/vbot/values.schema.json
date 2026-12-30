@@ -45,14 +45,6 @@
       "properties": {
         "mode": { "type": "string", "enum": ["local", "oidc"] },
         "existingSecret": { "type": "string" },
-        "local": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "username": { "type": "string" },
-            "password": { "type": "string" }
-          }
-        },
         "allowedOrigins": { "type": "string" },
         "oidc": {
           "type": "object",
@@ -69,13 +61,20 @@
             "tokenAuthMethod": { "type": "string" },
             "tokenBodyFormat": { "type": "string" },
             "userClaim": { "type": "string" },
-            "deptClaim": { "type": "string" },
             "disablePkce": { "type": "boolean" },
             "skipIssuerCheck": { "type": "boolean" },
             "skipAudCheck": { "type": "boolean" },
             "caCert": { "type": "string" }
           }
         }
+      }
+    },
+    "clientContract": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "min": { "type": "string" },
+        "max": { "type": "string" }
       }
     },
     "database": {

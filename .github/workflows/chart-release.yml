@@ -162,9 +162,8 @@ jobs:
           CHART_VERSION: ${{ steps.meta.outputs.chart_version }}
           APP_VERSION: ${{ steps.meta.outputs.app_version }}
         run: |
-          helm lint charts/vbot --set auth.local.password=ci-test-password
-          helm template vbot charts/vbot --namespace vbot-system \
-            --set auth.local.password=ci-test-password >/dev/null
+          helm lint charts/vbot
+          helm template vbot charts/vbot --namespace vbot-system >/dev/null
           mkdir -p dist
           helm package charts/vbot \
             --version "$CHART_VERSION" \

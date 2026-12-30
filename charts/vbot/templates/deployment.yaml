@@ -9,13 +9,7 @@
 {{- if and (eq .Values.database.type "postgres") (not .Values.database.existingSecret) }}
 {{- fail "database.existingSecret containing pg_dsn is required when database.type is postgres" }}
 {{- end }}
-{{- if eq $auth.mode "local" }}
-{{- if not $auth.existingSecret }}
-{{- if or (not ($auth.local.username | default "" | trim)) (not ($auth.local.password | default "")) }}
-{{- fail "auth.local.username and auth.local.password must be non-empty when auth.mode is local and auth.existingSecret is empty" }}
-{{- end }}
-{{- end }}
-{{- else if eq $auth.mode "oidc" }}
+{{- if eq $auth.mode "oidc" }}
 {{- if not $auth.existingSecret }}
 {{- fail "auth.existingSecret is required when auth.mode is oidc" }}
 {{- end }}
@@ -40,6 +34,12 @@ spec:
   {{- if $isSQLite }}
   strategy:
     type: Recreate
+  {{- else }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
   {{- end }}
   revisionHistoryLimit: 3
   selector:
@@ -58,6 +58,7 @@ spec:
       {{- end }}
     spec:
       automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 60
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
@@ -166,22 +167,15 @@ spec:
             - name: VBOT_ALLOWED_ORIGINS
               value: {{ . | quote }}
             {{- end }}
-            {{- if eq $auth.mode "local" }}
-            {{- if $auth.existingSecret }}
-            {{- range $key := list "username" "password" }}
-            - name: VBOT_ADMIN_{{ upper $key }}
-              valueFrom:
-                secretKeyRef:
-                  name: {{ $auth.existingSecret | quote }}
-                  key: {{ $key }}
+            {{- with .Values.clientContract.min }}
+            - name: VBOT_MIN_CLIENT_CONTRACT
+              value: {{ . | quote }}
             {{- end }}
-            {{- else }}
-            - name: VBOT_ADMIN_USERNAME
-              value: {{ $auth.local.username | trim | quote }}
-            - name: VBOT_ADMIN_PASSWORD
-              value: {{ $auth.local.password | quote }}
+            {{- with .Values.clientContract.max }}
+            - name: VBOT_MAX_CLIENT_CONTRACT
+              value: {{ . | quote }}
             {{- end }}
-            {{- else if eq $auth.mode "oidc" }}
+            {{- if eq $auth.mode "oidc" }}
             {{- with $auth.oidc.providerName }}
             - name: VBOT_OIDC_PROVIDER_NAME
               value: {{ . | quote }}
@@ -222,10 +216,6 @@ spec:
             {{- end }}
             {{- with $auth.oidc.userClaim }}
             - name: VBOT_OIDC_USER_CLAIM
-              value: {{ . | quote }}
-            {{- end }}
-            {{- with $auth.oidc.deptClaim }}
-            - name: VBOT_OIDC_DEPT_CLAIM
               value: {{ . | quote }}
             {{- end }}
             {{- if $auth.oidc.disablePkce }}
@@ -274,6 +264,10 @@ spec:
             {{- with .Values.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep 5"]
           startupProbe:
             httpGet:
               path: /healthz
@@ -282,7 +276,7 @@ spec:
             failureThreshold: 40
           readinessProbe:
             httpGet:
-              path: /healthz
+              path: /readyz
               port: http
             periodSeconds: 5
           livenessProbe:

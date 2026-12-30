@@ -2,7 +2,7 @@ apiVersion: v2
 name: vbot
 type: application
 version: 0.1.0
-appVersion: "v0.4.0"
+appVersion: "v0.1.0"
 kubeVersion: ">=1.25.0-0"
 description: VBot control plane (vbot-controld) with optional isolated Kubernetes workspaces (vbot-sandbox)
 home: https://github.com/curu-labs/vbot-deploy

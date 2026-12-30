@@ -16,11 +16,11 @@ artifacts:
   # Declarative bots, skills, and MCP catalog
   vbot_hub:
     repo: https://github.com/curu-labs/vbot-hub
-    tag: v0.2.0
+    tag: v0.3.0
 
   # Container images (published to GHCR; pin semver tags in production)
   images:
-    vbot_controld: ghcr.io/curu-labs/vbot-controld:v0.4.0
-    vbot_provisionerd: ghcr.io/curu-labs/vbot-provisionerd:v0.4.0
-    vbot_machine: ghcr.io/curu-labs/vbot-sandbox:v0.4.0
+    vbot_controld: ghcr.io/curu-labs/vbot-controld:v0.1.0
+    vbot_provisionerd: ghcr.io/curu-labs/vbot-provisionerd:v0.1.0
+    vbot_machine: ghcr.io/curu-labs/vbot-sandbox:v0.1.0
     vcoder_cloudd: ghcr.io/curu-labs/vcoder-cloudd:v0.4.0
