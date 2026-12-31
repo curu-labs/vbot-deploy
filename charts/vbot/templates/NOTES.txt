@@ -29,3 +29,13 @@ Gitea MCP Server companion is deployed at:
      - service_url:  {{ .Values.giteaMcp.giteaHost }}
    (Enable "Allow Private MCP Endpoints" in /admin → Platform Settings for cluster-internal DNS.)
 {{- end }}
+{{- if .Values.feishuChannel.enabled }}
+
+Feishu Channel Gateway adapter is deployed at:
+   http://{{ include "vbot.feishuChannelFullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.feishuChannel.service.port }}
+   Register it live in VBot /admin → Settings → Channel Adapters with:
+     - channel_id:   {{ .Values.feishuChannel.channelId }}
+     - endpoint_url: http://{{ include "vbot.feishuChannelFullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.feishuChannel.service.port }}
+     - auth_secret:  (matching `channel_secret` in Secret `{{ .Values.feishuChannel.existingSecret }}`)
+   Route `/webhooks/events` and `/webhooks/card` to this Service if using Feishu HTTP webhook callbacks.
+{{- end }}

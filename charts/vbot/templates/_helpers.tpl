@@ -14,6 +14,10 @@
 {{- printf "%s-gitea-mcp" .Release.Name | trunc 63 | trimSuffix "-" -}}
 {{- end -}}
 
+{{- define "vbot.feishuChannelFullname" -}}
+{{- printf "%s-feishu-channel" .Release.Name | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+
 {{- define "vbot.chart" -}}
 {{- printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" | trunc 63 | trimSuffix "-" -}}
 {{- end -}}
@@ -57,6 +61,19 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
 {{- end -}}
 
+{{- define "vbot.feishuChannelSelectorLabels" -}}
+app.kubernetes.io/name: {{ .Chart.Name }}
+app.kubernetes.io/instance: {{ .Release.Name | quote }}
+app.kubernetes.io/component: feishu-channel
+{{- end -}}
+
+{{- define "vbot.feishuChannelLabels" -}}
+{{ include "vbot.feishuChannelSelectorLabels" . }}
+helm.sh/chart: {{ include "vbot.chart" . | quote }}
+app.kubernetes.io/managed-by: {{ .Release.Service }}
+app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
+{{- end -}}
+
 {{- define "vbot.sandboxLabels" -}}
 app.kubernetes.io/name: {{ .Chart.Name }}
 app.kubernetes.io/instance: {{ .Release.Name | quote }}
@@ -81,6 +98,10 @@ app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
 
 {{- define "vbot.claim" -}}
 {{- default (printf "%s-data" .Release.Name) .Values.database.sqlite.existingClaim | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+
+{{- define "vbot.feishuChannelClaim" -}}
+{{- default (printf "%s-feishu-channel-data" .Release.Name) .Values.feishuChannel.database.sqlite.existingClaim | trunc 63 | trimSuffix "-" -}}
 {{- end -}}
 
 {{- define "vbot.security" -}}
