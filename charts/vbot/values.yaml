@@ -145,14 +145,6 @@ sandbox:
     # Additional egress rules appended to the sandbox NetworkPolicy (e.g. internal LLM gateway / Git / package mirrors).
     extraEgress: []
 
-# Optional integration with external vcoder-cloudd & K8s Coder control plane.
-vcoderCloud:
-  enabled: false
-  url: ""
-  coderUrl: ""
-  # Secret containing key `vcoder_service_token`.
-  existingSecret: ""
-
 # Optional open-source gitea-mcp-server companion deployment for self-hosted Gitea
 # instances that do not yet expose a native Streamable HTTP `/mcp` endpoint (e.g. Gitea < 1.24).
 # Runs statelessly and forwards each user's personal `Authorization: Bearer <token>` header to Gitea.
@@ -170,6 +162,60 @@ giteaMcp:
   insecureSkipVerify: false
   service:
     port: 8080
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# Optional standalone Feishu / Lark Channel Gateway adapter (`vbot-channel-feishu`).
+# Speaks the VBot Channel Gateway HTTP+HMAC protocol with `vbot-controld`; register it live in `/admin`.
+feishuChannel:
+  enabled: false
+  replicaCount: 1
+  image:
+    registry: ghcr.io/curu-labs
+    repository: vbot-channel-feishu
+    # Defaults to Chart.appVersion when empty.
+    tag: ""
+    pullPolicy: IfNotPresent
+  # Channel ID registered in VBot /admin (default: "feishu").
+  channelId: feishu
+  # Optional override for vbot-controld base URL; defaults to the in-cluster controld Service.
+  controldUrl: ""
+  # Required when feishuChannel.enabled=true: pre-existing Secret containing key `channel_secret`
+  # (matching the auth_secret registered in VBot /admin -> Channel Adapters).
+  existingSecret: ""
+  # Optional Secret containing key `vault_key` for encrypting Feishu app_secret & verification_token at rest.
+  # Can point to the same Secret as `feishuChannel.existingSecret` or a dedicated Secret;
+  # when empty, falls back to the control-plane Secret (`existingSecret` or `<release>-keys`).
+  vaultSecret: ""
+  # Optional Feishu/Lark Open Platform endpoint overrides (e.g. "https://open.larksuite.com" for Lark).
+  feishuApiBase: ""
+  feishuRegUrl: ""
+  # Strict webhook security: reject Feishu webhook callbacks unless a verification_token is configured and matched.
+  requireVerificationToken: false
+  database:
+    # sqlite | postgres
+    # Multi-replica HA requires database.type=postgres with database.existingSecret.
+    type: sqlite
+    # Required when database.type=postgres: Secret containing key `pg_dsn`.
+    existingSecret: ""
+    sqlite:
+      # When true, mounts a PVC (creating one unless existingClaim is set); when false, uses an emptyDir (dev/testing).
+      persistence: true
+      existingClaim: ""
+      storageClass: ""
+      size: 1Gi
+  service:
+    port: 8796
+    annotations: {}
+  extraEnv: []
   resources:
     requests:
       cpu: 50m

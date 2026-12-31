@@ -82,6 +82,35 @@ Then in VBot `/admin`:
    - `service_url`: `https://gitea.internal.example.com` (used for OAuth login & VCoder Git upstream URLs).
    Each user's personal Gitea access token or OAuth token is forwarded per-request via `Authorization: Bearer <token>`.
 
+## Standalone Feishu Channel Gateway adapter (`feishuChannel`)
+
+Enable the optional standalone `vbot-channel-feishu` service to bridge Feishu / Lark private chats, interactive approval/question cards, and QR onboarding over the VBot Channel Gateway HTTP+HMAC protocol:
+
+```yaml
+feishuChannel:
+  enabled: true
+  # Pre-existing Secret containing key `channel_secret` (required)
+  existingSecret: vbot-feishu-channel
+  # Optional dedicated Secret containing key `vault_key` (falls back to control-plane Secret when empty)
+  vaultSecret: vbot-feishu-channel
+  # For multi-replica HA, switch to PostgreSQL:
+  # replicaCount: 2
+  # database:
+  #   type: postgres
+  #   existingSecret: vbot-feishu-pg
+```
+
+Then register the adapter live in VBot `/admin` → **Settings → Channel Adapters** (no restart of `vbot-controld` required):
+- `channel_id`: `feishu`
+- `endpoint_url`: `http://<release>-feishu-channel.<namespace>.svc:8796`
+- `auth_secret`: matching `channel_secret` from `feishuChannel.existingSecret`
+
+**Webhook routing**: Point Feishu Open Platform HTTP webhook callbacks (`/webhooks/events` and `/webhooks/card`) directly to the `<release>-feishu-channel` Service on port `8796` via your Ingress or Gateway API HTTPRoute (`vbot-controld` does not reverse-proxy vendor webhooks). Keep `vbot-controld`'s `/internal/channel-gateway/*` S2S inbound endpoints cluster-internal.
+
+## Remote task engines
+
+External remote task engines (such as `vcoder-cloudd`) are registered live in VBot `/admin` → **Settings → Remote Task Engines** (DB-backed with Vault-encrypted secrets; no static environment variables or `vbot-controld` restarts required).
+
 ## Licensing
 
 The chart is MIT licensed. Control plane and sandbox components include [PolyForm Noncommercial 1.0.0](https://github.com/curu-labs/vbot-controld/blob/main/LICENSE) components.

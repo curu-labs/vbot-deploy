@@ -20,9 +20,6 @@
 {{- if and .Values.redis.enabled (not .Values.redis.addr) }}
 {{- fail "redis.addr is required when redis.enabled is true" }}
 {{- end }}
-{{- if and .Values.vcoderCloud.enabled (or (not .Values.vcoderCloud.url) (not .Values.vcoderCloud.existingSecret)) }}
-{{- fail "vcoderCloud.url and vcoderCloud.existingSecret are required when vcoderCloud.enabled is true" }}
-{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -247,19 +244,6 @@ spec:
                   name: {{ $auth.existingSecret | quote }}
                   key: admin_users
                   optional: true
-            {{- end }}
-            {{- if .Values.vcoderCloud.enabled }}
-            - name: VBOT_VCODER_CLOUD_URL
-              value: {{ .Values.vcoderCloud.url | quote }}
-            - name: VBOT_VCODER_SERVICE_TOKEN
-              valueFrom:
-                secretKeyRef:
-                  name: {{ .Values.vcoderCloud.existingSecret | quote }}
-                  key: vcoder_service_token
-            {{- with .Values.vcoderCloud.coderUrl }}
-            - name: VBOT_CODER_URL
-              value: {{ . | quote }}
-            {{- end }}
             {{- end }}
             {{- with .Values.extraEnv }}
             {{- toYaml . | nindent 12 }}

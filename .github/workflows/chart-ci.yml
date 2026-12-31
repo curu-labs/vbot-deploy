@@ -54,6 +54,8 @@ jobs:
           ! echo "$default_rendered" | grep -q 'VBOT_ADMIN_PASSWORD'
           ! echo "$default_rendered" | grep -q 'VBOT_ORG_ID'
           ! echo "$default_rendered" | grep -q 'VBOT_OIDC_DEPT_CLAIM'
+          ! echo "$default_rendered" | grep -q 'VBOT_VCODER_'
+          ! echo "$default_rendered" | grep -q 'VBOT_CODER_URL'
           # 2. PostgreSQL + Redis + OIDC + Provisionerd + Sandbox + HTTPRoute profile (zero-downtime RollingUpdate)
           rendered=$(helm template vbot charts/vbot --namespace vbot-system \
             --set replicaCount=2 \
@@ -99,5 +101,30 @@ jobs:
             --set giteaMcp.giteaHost=https://gitea.internal.example.com)
           echo "$gitea_rendered" | grep -q 'name: vbot-gitea-mcp'
           echo "$gitea_rendered" | grep -q 'value: "https://gitea.internal.example.com"'
+          # 6. Optional standalone Feishu Channel Gateway adapter (SQLite PVC default + PostgreSQL multi-replica HA + required secret validation)
+          ! helm template vbot charts/vbot --namespace vbot-system \
+            --set feishuChannel.enabled=true >/dev/null 2>&1
+          feishu_rendered=$(helm template vbot charts/vbot --namespace vbot-system \
+            --set feishuChannel.enabled=true \
+            --set feishuChannel.existingSecret=vbot-feishu-secret)
+          echo "$feishu_rendered" | grep -q 'name: vbot-feishu-channel'
+          echo "$feishu_rendered" | grep -q 'port: 8796'
+          echo "$feishu_rendered" | grep -q 'ghcr.io/curu-labs/vbot-channel-feishu:'
+          echo "$feishu_rendered" | grep -q 'name: VBOT_CONTROLD_URL'
+          echo "$feishu_rendered" | grep -q 'value: "http://vbot-controld.vbot-system.svc:8787"'
+          echo "$feishu_rendered" | grep -q 'name: VBOT_CHANNEL_SECRET'
+          echo "$feishu_rendered" | grep -q 'name: VBOT_VAULT_KEY'
+          echo "$feishu_rendered" | grep -q 'name: vbot-feishu-channel-data'
+          feishu_pg_rendered=$(helm template vbot charts/vbot --namespace vbot-system \
+            --set feishuChannel.enabled=true \
+            --set feishuChannel.replicaCount=2 \
+            --set feishuChannel.existingSecret=vbot-feishu-secret \
+            --set feishuChannel.vaultSecret=vbot-feishu-secret \
+            --set feishuChannel.database.type=postgres \
+            --set feishuChannel.database.existingSecret=vbot-feishu-pg \
+            --set global.imageRegistry=harbor.internal/my-team/)
+          echo "$feishu_pg_rendered" | grep -q 'name: VBOT_PG_DSN'
+          echo "$feishu_pg_rendered" | grep -q 'image: "harbor.internal/my-team/vbot-channel-feishu:'
+          ! echo "$feishu_pg_rendered" | grep -q 'name: vbot-feishu-channel-data'
       - name: Package chart
         run: helm package charts/vbot --destination "$RUNNER_TEMP"

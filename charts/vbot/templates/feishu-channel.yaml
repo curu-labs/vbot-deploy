@@ -1,0 +1,194 @@
+{{- if .Values.feishuChannel.enabled }}
+{{- $fc := .Values.feishuChannel }}
+{{- $isSQLite := eq $fc.database.type "sqlite" }}
+{{- if not $fc.existingSecret }}
+{{- fail "feishuChannel.existingSecret containing channel_secret is required when feishuChannel.enabled is true" }}
+{{- end }}
+{{- if and $isSQLite (gt (int $fc.replicaCount) 1) }}
+{{- fail "feishuChannel.replicaCount must be 1 when feishuChannel.database.type is sqlite; switch to postgres for multiple replicas" }}
+{{- end }}
+{{- if and (eq $fc.database.type "postgres") (not $fc.database.existingSecret) }}
+{{- fail "feishuChannel.database.existingSecret containing pg_dsn is required when feishuChannel.database.type is postgres" }}
+{{- end }}
+{{- $name := include "vbot.feishuChannelFullname" . }}
+{{- $controldURL := default (printf "http://%s.%s.svc:%d" (include "vbot.fullname" .) .Release.Namespace (int .Values.service.port)) $fc.controldUrl }}
+{{- $vaultSecret := default (include "vbot.secret" .) $fc.vaultSecret }}
+{{- if and $isSQLite $fc.database.sqlite.persistence (not $fc.database.sqlite.existingClaim) }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "vbot.feishuChannelClaim" . }}
+  labels:
+    {{- include "vbot.feishuChannelLabels" . | nindent 4 }}
+  {{- if .Values.keepResources }}
+  annotations:
+    helm.sh/resource-policy: keep
+  {{- end }}
+spec:
+  accessModes:
+    - ReadWriteOnce
+  {{- with $fc.database.sqlite.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ $fc.database.sqlite.size | quote }}
+---
+{{- end }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "vbot.feishuChannelLabels" . | nindent 4 }}
+  {{- with $fc.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "vbot.feishuChannelSelectorLabels" . | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ $fc.service.port }}
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "vbot.feishuChannelLabels" . | nindent 4 }}
+spec:
+  replicas: {{ if $isSQLite }}1{{ else }}{{ $fc.replicaCount }}{{ end }}
+  {{- if and $isSQLite $fc.database.sqlite.persistence }}
+  strategy:
+    type: Recreate
+  {{- else }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  {{- end }}
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      {{- include "vbot.feishuChannelSelectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "vbot.feishuChannelLabels" . | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $fc.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $fc.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $fc.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: feishu-channel
+          image: {{ include "vbot.image" (dict "root" . "image" $fc.image) | quote }}
+          imagePullPolicy: {{ $fc.image.pullPolicy }}
+          securityContext:
+            {{- include "vbot.security" . | nindent 12 }}
+          args:
+            - {{ printf "-addr=:%d" (int $fc.service.port) | quote }}
+            - {{ printf "-channel-id=%s" $fc.channelId | quote }}
+            {{- if $isSQLite }}
+            - "-db=/var/lib/vbot-channel-feishu/feishu.sqlite"
+            {{- end }}
+            {{- with $fc.feishuApiBase }}
+            - {{ printf "-feishu-api-base=%s" . | quote }}
+            {{- end }}
+            {{- with $fc.feishuRegUrl }}
+            - {{ printf "-feishu-reg-url=%s" . | quote }}
+            {{- end }}
+            {{- if $fc.requireVerificationToken }}
+            - "-require-verification-token=true"
+            {{- end }}
+          ports:
+            - name: http
+              containerPort: {{ $fc.service.port }}
+          env:
+            - name: VBOT_CONTROLD_URL
+              value: {{ $controldURL | quote }}
+            - name: VBOT_CHANNEL_ID
+              value: {{ $fc.channelId | quote }}
+            - name: VBOT_CHANNEL_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $fc.existingSecret | quote }}
+                  key: channel_secret
+            - name: VBOT_VAULT_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $vaultSecret | quote }}
+                  key: vault_key
+            {{- if eq $fc.database.type "postgres" }}
+            - name: VBOT_PG_DSN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $fc.database.existingSecret | quote }}
+                  key: pg_dsn
+            {{- else }}
+            - name: VBOT_DB_PATH
+              value: /var/lib/vbot-channel-feishu/feishu.sqlite
+            {{- end }}
+            {{- with $fc.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 15
+          resources:
+            {{- toYaml $fc.resources | nindent 12 }}
+          volumeMounts:
+            - name: temp
+              mountPath: /tmp
+            {{- if $isSQLite }}
+            - name: data
+              mountPath: /var/lib/vbot-channel-feishu
+            {{- end }}
+      volumes:
+        - name: temp
+          emptyDir:
+            sizeLimit: 64Mi
+        {{- if $isSQLite }}
+        - name: data
+          {{- if $fc.database.sqlite.persistence }}
+          persistentVolumeClaim:
+            claimName: {{ include "vbot.feishuChannelClaim" . | quote }}
+          {{- else }}
+          emptyDir:
+            sizeLimit: 256Mi
+          {{- end }}
+        {{- end }}
+{{- end }}

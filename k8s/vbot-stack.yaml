@@ -382,15 +382,6 @@ spec:
                 secretKeyRef:
                   name: vbot-controld-secrets
                   key: oidc_state_secret
-            - name: VBOT_VCODER_CLOUD_URL
-              value: "http://vcoder-cloudd.vbot-system.svc.cluster.local:8788"
-            - name: VBOT_CODER_URL
-              value: "http://coder.coder.svc.cluster.local"
-            - name: VBOT_VCODER_SERVICE_TOKEN
-              valueFrom:
-                secretKeyRef:
-                  name: vbot-controld-secrets
-                  key: vcoder_service_token
             - name: VBOT_MIN_CLIENT_CONTRACT
               value: "3.4.0"
             - name: VBOT_ADMIN_USERS
