@@ -153,6 +153,34 @@ vcoderCloud:
   # Secret containing key `vcoder_service_token`.
   existingSecret: ""
 
+# Optional open-source gitea-mcp-server companion deployment for self-hosted Gitea
+# instances that do not yet expose a native Streamable HTTP `/mcp` endpoint (e.g. Gitea < 1.24).
+# Runs statelessly and forwards each user's personal `Authorization: Bearer <token>` header to Gitea.
+giteaMcp:
+  enabled: false
+  replicaCount: 1
+  image:
+    registry: docker.gitea.com
+    repository: gitea-mcp-server
+    tag: latest
+    pullPolicy: IfNotPresent
+  # Base URL of the self-hosted Gitea instance (required when giteaMcp.enabled=true),
+  # e.g. "https://gitea.internal.example.com".
+  giteaHost: ""
+  insecureSkipVerify: false
+  service:
+    port: 8080
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
 service:
   type: ClusterIP
   port: 8787

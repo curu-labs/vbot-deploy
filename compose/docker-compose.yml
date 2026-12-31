@@ -121,5 +121,21 @@ services:
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
 
+  # Optional open-source gitea-mcp-server for self-hosted Gitea instances without native /mcp.
+  # Start with: docker compose --profile gitea-mcp up -d
+  gitea-mcp:
+    profiles: ["gitea-mcp"]
+    image: ${GITEA_MCP_IMAGE:-docker.gitea.com/gitea-mcp-server:latest}
+    restart: unless-stopped
+    command: ["-t", "http", "--port=8080"]
+    environment:
+      GITEA_HOST: ${GITEA_HOST:-}
+      GITEA_INSECURE: ${GITEA_INSECURE:-false}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
 volumes:
   vbot_pgdata:

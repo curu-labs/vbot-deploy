@@ -1,0 +1,107 @@
+{{- if .Values.giteaMcp.enabled }}
+{{- if not .Values.giteaMcp.giteaHost }}
+{{- fail "giteaMcp.giteaHost is required when giteaMcp.enabled is true" }}
+{{- end }}
+{{- $name := include "vbot.giteaMcpFullname" . }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "vbot.giteaMcpLabels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "vbot.giteaMcpSelectorLabels" . | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .Values.giteaMcp.service.port }}
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "vbot.giteaMcpLabels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.giteaMcp.replicaCount }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      {{- include "vbot.giteaMcpSelectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "vbot.giteaMcpLabels" . | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.giteaMcp.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.giteaMcp.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.giteaMcp.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: gitea-mcp
+          image: {{ include "vbot.image" (dict "root" . "image" .Values.giteaMcp.image) | quote }}
+          imagePullPolicy: {{ .Values.giteaMcp.image.pullPolicy }}
+          securityContext:
+            {{- include "vbot.security" . | nindent 12 }}
+          args:
+            - "-t"
+            - "http"
+            - {{ printf "--port=%d" (int .Values.giteaMcp.service.port) | quote }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.giteaMcp.service.port }}
+          env:
+            - name: GITEA_HOST
+              value: {{ .Values.giteaMcp.giteaHost | quote }}
+            {{- if .Values.giteaMcp.insecureSkipVerify }}
+            - name: GITEA_INSECURE
+              value: "true"
+            {{- end }}
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 15
+          resources:
+            {{- toYaml .Values.giteaMcp.resources | nindent 12 }}
+          volumeMounts:
+            - name: temp
+              mountPath: /tmp
+      volumes:
+        - name: temp
+          emptyDir:
+            sizeLimit: 64Mi
+{{- end }}

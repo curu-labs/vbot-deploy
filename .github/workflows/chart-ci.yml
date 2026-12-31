@@ -93,5 +93,11 @@ jobs:
           echo "$mirror_rendered" | grep -q -- '-sandbox-runner-image=harbor.internal/my-team/vbot-sandbox:'
           echo "$mirror_rendered" | grep -q 'value: "harbor.internal/my-team/vbot-sandbox:'
           ! echo "$mirror_rendered" | grep -q 'ghcr.io/curu-labs/'
+          # 5. Optional self-hosted gitea-mcp-server companion
+          gitea_rendered=$(helm template vbot charts/vbot --namespace vbot-system \
+            --set giteaMcp.enabled=true \
+            --set giteaMcp.giteaHost=https://gitea.internal.example.com)
+          echo "$gitea_rendered" | grep -q 'name: vbot-gitea-mcp'
+          echo "$gitea_rendered" | grep -q 'value: "https://gitea.internal.example.com"'
       - name: Package chart
         run: helm package charts/vbot --destination "$RUNNER_TEMP"
