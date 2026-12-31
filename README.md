@@ -58,13 +58,15 @@ PostgreSQL、OIDC、Ingress 与隔离沙箱（`vbot-sandbox`）等生产配置�
 cd compose
 cp .env.example .env
 # 编辑 .env：使用 `openssl rand -hex 32` 替换 POSTGRES_PASSWORD、PROVISIONER_TOKEN、
-# VCODER_JWT_SECRET、VCODER_MASTER_KEY 与 VCODER_SERVICE_TOKEN，并按需配置 VBOT_CODER_URL / OIDC
+# VBOT_* 与 VCODER_CLOUD_* 密钥及 VCODER_SERVICE_TOKEN，并按需配置 VCODER_CLOUD_CODER_URL / OIDC
 
 mkdir -p /var/lib/vbot/machines
 docker compose up -d
 ```
 
-启动后以管理员登录，在管理后台的 Hub 设置里填写仓库 `curu-labs/vbot-hub`（分支可填 [`versions.yaml`](versions.yaml) 中 `vbot_hub` 的标签）并点"立即同步"；controld 会从 GitHub 拉取岗位模板、技能与 MCP 目录，之后按设置的间隔自动更新。
+启动后以管理员登录，在管理后台完成运行时配置（均持久化至 DB，无需重启 `controld`）：
+- 在 Hub 设置里填写仓库 `curu-labs/vbot-hub`（分支可填 [`versions.yaml`](versions.yaml) 中 `vbot_hub` 的标签）并点"立即同步"；controld 会从 GitHub 拉取岗位模板、技能与 MCP 目录，之后按设置的间隔自动更新。
+- 如需接入 `vcoder-cloudd` 远程任务引擎或独立 `feishu-channel` 消息通道适配器，在管理后台 **设置 → 远程任务引擎 / 消息通道适配器** 中直接登记服务地址与令牌即可。
 
 ## 4. 安全基线核对项
 

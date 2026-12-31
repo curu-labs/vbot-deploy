@@ -105,6 +105,12 @@ Then register the adapter live in VBot `/admin` → **Settings → Channel Adapt
 - `endpoint_url`: `http://<release>-feishu-channel.<namespace>.svc:8796`
 - `auth_secret`: matching `channel_secret` from `feishuChannel.existingSecret`
 
+**Webhook routing**: Point Feishu Open Platform HTTP webhook callbacks (`/webhooks/events` and `/webhooks/card`) directly to the `<release>-feishu-channel` Service on port `8796` via your Ingress or Gateway API HTTPRoute (`vbot-controld` does not reverse-proxy vendor webhooks). Keep `vbot-controld`'s `/internal/channel-gateway/*` S2S inbound endpoints cluster-internal.
+
+## Remote task engines
+
+External remote task engines (such as `vcoder-cloudd`) are registered live in VBot `/admin` → **Settings → Remote Task Engines** (DB-backed with Vault-encrypted secrets; no static environment variables or `vbot-controld` restarts required).
+
 ## Licensing
 
 The chart is MIT licensed. Control plane and sandbox components include [PolyForm Noncommercial 1.0.0](https://github.com/curu-labs/vbot-controld/blob/main/LICENSE) components.

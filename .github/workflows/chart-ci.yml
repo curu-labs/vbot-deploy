@@ -54,6 +54,8 @@ jobs:
           ! echo "$default_rendered" | grep -q 'VBOT_ADMIN_PASSWORD'
           ! echo "$default_rendered" | grep -q 'VBOT_ORG_ID'
           ! echo "$default_rendered" | grep -q 'VBOT_OIDC_DEPT_CLAIM'
+          ! echo "$default_rendered" | grep -q 'VBOT_VCODER_'
+          ! echo "$default_rendered" | grep -q 'VBOT_CODER_URL'
           # 2. PostgreSQL + Redis + OIDC + Provisionerd + Sandbox + HTTPRoute profile (zero-downtime RollingUpdate)
           rendered=$(helm template vbot charts/vbot --namespace vbot-system \
             --set replicaCount=2 \

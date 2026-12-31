@@ -186,16 +186,6 @@
         }
       }
     },
-    "vcoderCloud": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "enabled": { "type": "boolean" },
-        "url": { "type": "string" },
-        "coderUrl": { "type": "string" },
-        "existingSecret": { "type": "string" }
-      }
-    },
     "giteaMcp": {
       "type": "object",
       "additionalProperties": false,

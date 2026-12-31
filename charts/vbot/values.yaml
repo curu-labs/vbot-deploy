@@ -145,14 +145,6 @@ sandbox:
     # Additional egress rules appended to the sandbox NetworkPolicy (e.g. internal LLM gateway / Git / package mirrors).
     extraEgress: []
 
-# Optional integration with external vcoder-cloudd & K8s Coder control plane.
-vcoderCloud:
-  enabled: false
-  url: ""
-  coderUrl: ""
-  # Secret containing key `vcoder_service_token`.
-  existingSecret: ""
-
 # Optional open-source gitea-mcp-server companion deployment for self-hosted Gitea
 # instances that do not yet expose a native Streamable HTTP `/mcp` endpoint (e.g. Gitea < 1.24).
 # Runs statelessly and forwards each user's personal `Authorization: Bearer <token>` header to Gitea.

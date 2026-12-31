@@ -37,5 +37,5 @@ Feishu Channel Gateway adapter is deployed at:
      - channel_id:   {{ .Values.feishuChannel.channelId }}
      - endpoint_url: http://{{ include "vbot.feishuChannelFullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.feishuChannel.service.port }}
      - auth_secret:  (matching `channel_secret` in Secret `{{ .Values.feishuChannel.existingSecret }}`)
-   Route `/webhooks/events` and `/webhooks/card` to this Service if using Feishu HTTP webhook callbacks.
+   Route Feishu Open Platform webhooks (`/webhooks/events` and `/webhooks/card`) directly to this Service (port {{ .Values.feishuChannel.service.port }}) via Ingress/Gateway (vbot-controld does not reverse-proxy vendor webhooks).
 {{- end }}
