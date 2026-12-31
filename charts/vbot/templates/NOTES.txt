@@ -20,3 +20,12 @@ VBot control plane has been deployed.
    Per-user sandboxes (vbot-sandbox-<username>-<userid>) will be provisioned in dedicated namespace:
    {{ include "vbot.sandboxNamespace" . }}
 {{- end }}
+{{- if .Values.giteaMcp.enabled }}
+
+Gitea MCP Server companion is deployed at:
+   http://{{ include "vbot.giteaMcpFullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.giteaMcp.service.port }}/mcp
+   Configure the Gitea app in VBot /admin with:
+     - endpoint_url: http://{{ include "vbot.giteaMcpFullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.giteaMcp.service.port }}/mcp
+     - service_url:  {{ .Values.giteaMcp.giteaHost }}
+   (Enable "Allow Private MCP Endpoints" in /admin → Platform Settings for cluster-internal DNS.)
+{{- end }}

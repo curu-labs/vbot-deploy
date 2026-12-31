@@ -65,6 +65,23 @@ On first install Helm generates independent random keys (`jwt_secret`, `vault_ke
 
 Enable `sandbox.enabled=true` only on a cluster with enforced NetworkPolicies and appropriate workload isolation (`sandbox.runtimeClass` such as `kata` or `gvisor` is recommended). `vbot-provisionerd` holds the namespace-scoped RBAC for the dedicated sandbox namespace, while `vbot-controld` runs with `automountServiceAccountToken: false`.
 
+## Self-hosted Gitea MCP companion (`giteaMcp`)
+
+For private Gitea instances that do not yet expose a native Streamable HTTP `/mcp` endpoint (e.g. Gitea < 1.24), enable the optional open-source `gitea-mcp-server` companion:
+
+```yaml
+giteaMcp:
+  enabled: true
+  giteaHost: https://gitea.internal.example.com
+```
+
+Then in VBot `/admin`:
+1. Enable **Allow Private MCP Endpoints** in Platform Settings (if using cluster-internal service DNS).
+2. Edit the **Gitea** app catalog entry:
+   - `endpoint_url`: `http://<release>-gitea-mcp.<namespace>.svc:8080/mcp`
+   - `service_url`: `https://gitea.internal.example.com` (used for OAuth login & VCoder Git upstream URLs).
+   Each user's personal Gitea access token or OAuth token is forwarded per-request via `Authorization: Bearer <token>`.
+
 ## Licensing
 
 The chart is MIT licensed. Control plane and sandbox components include [PolyForm Noncommercial 1.0.0](https://github.com/curu-labs/vbot-controld/blob/main/LICENSE) components.

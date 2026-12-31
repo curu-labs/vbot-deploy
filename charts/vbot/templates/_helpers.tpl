@@ -10,6 +10,10 @@
 {{- printf "%s-provisionerd" .Release.Name | trunc 63 | trimSuffix "-" -}}
 {{- end -}}
 
+{{- define "vbot.giteaMcpFullname" -}}
+{{- printf "%s-gitea-mcp" .Release.Name | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+
 {{- define "vbot.chart" -}}
 {{- printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" | trunc 63 | trimSuffix "-" -}}
 {{- end -}}
@@ -35,6 +39,19 @@ app.kubernetes.io/component: provisionerd
 
 {{- define "vbot.provisionerdLabels" -}}
 {{ include "vbot.provisionerdSelectorLabels" . }}
+helm.sh/chart: {{ include "vbot.chart" . | quote }}
+app.kubernetes.io/managed-by: {{ .Release.Service }}
+app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
+{{- end -}}
+
+{{- define "vbot.giteaMcpSelectorLabels" -}}
+app.kubernetes.io/name: {{ .Chart.Name }}
+app.kubernetes.io/instance: {{ .Release.Name | quote }}
+app.kubernetes.io/component: gitea-mcp
+{{- end -}}
+
+{{- define "vbot.giteaMcpLabels" -}}
+{{ include "vbot.giteaMcpSelectorLabels" . }}
 helm.sh/chart: {{ include "vbot.chart" . | quote }}
 app.kubernetes.io/managed-by: {{ .Release.Service }}
 app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
